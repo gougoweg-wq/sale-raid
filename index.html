@@ -6,6 +6,7 @@
 <title>Скидочный рейд</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=Manrope:wght@600;700;800&family=JetBrains+Mono:wght@700&display=swap">
+<link rel="stylesheet" href="/games/rts-student-shell.css">
 <style>
 /* Layout: витрина «дропа». Сверху дуэль (ты против бота), в центре карточка товара, снизу ввод. Тёмная тема магазина. */
 :root{
@@ -210,7 +211,7 @@ th{color:var(--muted);font-size:12px;border-top:0}
     <h2>Коллекция <span id="collN">0/14</span></h2><div class="coll" id="coll"></div>
     <h2>Добыча этой игры</h2><div class="items" id="items"></div>
   </section>
-  <details><summary>Для учителя: как решал</summary><div id="report"></div></details>
+  <details class="rts-teacher-only"><summary>Для учителя: как решал</summary><div id="report"></div></details>
 </div>
 
 <div class="overlay" id="start"><div class="modal">
@@ -331,14 +332,20 @@ function botWins(){if(busy)return;busy=true;cur.won=false;cur.first=false;bot++;
 function next(){log[lv].push(cur);report();round++;if(round>=LEVELS[lv].n){levelEnd();return}busy=false;newRound()}
 function addItem(win){const s=el('span',win?'':'lost',good[0]);s.title=win?good[1]:'забрал бот';$('items').append(s)}
 function hud(){$('meScore').textContent=me;$('botScore').textContent=bot;$('streakP').textContent=streak;$('saved').textContent=saved+' ₪'}
-function hintList(){const st=stepsOf(task);return st.length>1?st.slice(0,-1):[task.hint]}
+function hintStepsOf(t){
+ if(t.cmp)return ['Посчитай цену со скидкой в каждом магазине (процент от цены, потом вычти).','Сравни две итоговые цены и введи меньшую.'];
+ if(t.badge&&t.up)return ['Найди, на сколько подорожала цена (тот же процент, что в условии).','Прибавь эту надбавку к исходной цене.'];
+ if(t.badge)return ['Найди размер скидки в шекелях (процент от цены на бирке).','Вычти скидку из цены.'];
+ return ['Разбей процент на 10%, 5% и 1% и собери нужный процент от цены.','Примени результат: вычти скидку или прибавь надбавку к цене.'];
+}
+function hintList(){const h=hintStepsOf(task);return h.length?h:[task.hint]}
 function showHint(all){if(busy)return;const L=hintList();hintStep=all?L.length:Math.min(L.length,hintStep+1);hintShown=true;cur.hint=true;penalty+=1000;
   const h=$('hint');h.hidden=false;h.replaceChildren(el('b',null,'Подсказка'));const ol=el('ol');L.slice(0,hintStep).forEach(x=>ol.append(el('li',null,x)));h.append(ol);
   const b=$('hintBtn');if(hintStep>=L.length){b.disabled=true;b.textContent='Подсказка ✓'}else b.textContent='Ещё шаг ('+hintStep+'/'+L.length+')'}
 function showExplain(){$('hint').hidden=true;const e=$('explain');e.hidden=false;e.replaceChildren(el('h4',null,'Разбор'));const ol=el('ol');stepsOf(task).forEach((x,i,a)=>{const li=el('li',i===a.length-1?'ans':null,x);li.style.animationDelay=(i*.25)+'s';ol.append(li)});e.append(ol);
   const b=el('button','btn main','Понятно, дальше ▶');b.type='button';b.onclick=()=>{if(waitNext){waitNext=false;next()}};e.append(b);setTimeout(()=>b.focus(),50)}
 function modal(title,big,text,btns){const ov=el('div','overlay');const m=el('div','modal');m.append(el('div','big',big),el('h3',null,title),el('p',null,text));const row=el('div','row');row.style.justifyContent='center';btns.forEach(([t,c,f])=>{const b=el('button','btn '+c,t);b.type='button';b.onclick=()=>{ov.remove();f()};row.append(b)});m.append(row);ov.append(m);document.body.append(ov);row.querySelector('button').focus()}
-function levelEnd(){cancelAnimationFrame(raf);drawLevels();const l=log[lv],w=l.filter(x=>x.won).length;const win=w>l.length/2;if(win){sFan();for(let i=0;i<5;i++)setTimeout(()=>burst(innerWidth*(.2+Math.random()*.6),innerHeight*.3,40),i*150)}
+function levelEnd(){cancelAnimationFrame(raf);drawLevels();const l=log[lv],w=l.filter(x=>x.won).length;const win=w>l.length/2;if(win){sFan();if(lv===LEVELS.length-1)try{window.__rtsComplete&&window.__rtsComplete({score:w})}catch(e){}for(let i=0;i<5;i++)setTimeout(()=>burst(innerWidth*(.2+Math.random()*.6),innerHeight*.3,40),i*150)}
   const last=lv===LEVELS.length-1;
   modal(win?(last?'Чёрная пятница твоя!':'Уровень за тобой!'):'Бот оказался быстрее',win?'🏆':'🤖','Ты забрал '+w+' из '+l.length+'. Сэкономлено: '+saved+' ₪. Опыт за игру: +'+xpGame+' XP, ранг — '+$('rank').textContent+'.',
    last||!win?[['Ещё раз','main',()=>go(lv,true)]].concat(!last&&!win?[['Дальше всё равно','',()=>go(lv+1)]]:[]):[['Дальше: '+LEVELS[lv+1].name,'main',()=>go(lv+1)],['Ещё раз','',()=>go(lv,true)]])}
@@ -371,5 +378,7 @@ $('playBtn').onclick=()=>{audio();$('start').remove();go(0)};
 $('playBtn').focus();
 })();
 </script>
+<script src="/games/rts-student-shell.js"></script>
+<script src="/games/rts-embed.js" data-game="sale-raid"></script>
 </body>
 </html>
