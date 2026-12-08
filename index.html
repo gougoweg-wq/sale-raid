@@ -6,7 +6,7 @@
 <title>Скидочный рейд</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=Manrope:wght@600;700;800&family=JetBrains+Mono:wght@700&display=swap">
-<link rel="stylesheet" href="/games/rts-student-shell.css">
+<script>if(location.pathname.indexOf('/games/')===0){var l=document.createElement('link');l.rel='stylesheet';l.href='/games/rts-student-shell.css';document.head.appendChild(l)}</script>
 <style>
 /* Layout: витрина «дропа». Сверху дуэль (ты против бота), в центре карточка товара, снизу ввод. Тёмная тема магазина. */
 :root{
@@ -168,6 +168,25 @@ th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line)}
 th{color:var(--muted);font-size:12px;border-top:0}
 .st-ok{color:var(--ok)}.st-mid{color:var(--tag)}.st-bad{color:var(--sale)}
 .how{color:var(--muted);font-size:13px;margin:0}
+/* v2: меню тем/сложности, пауза, варианты-ценники, комбо */
+.modal.menu{width:min(640px,100%);gap:14px}
+.menu h4{margin:4px 0 0;font:800 13px var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{font:800 18px var(--f-body);background:var(--panel2);color:var(--fg);border:2px solid var(--line);border-radius:999px;padding:10px 18px;cursor:pointer;transition:transform .1s}
+.chip:hover{border-color:#4a5274}.chip:active{transform:scale(.95)}
+.chip[aria-pressed="true"]{background:var(--tag);color:#1a1300;border-color:var(--tag);box-shadow:0 0 18px rgba(255,210,63,.35)}
+.btn.huge{font:900 22px var(--f-display);min-height:64px;padding:0 40px;border-radius:18px;box-shadow:0 6px 0 #8a6200}
+.choices{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.choice{font:700 30px var(--f-mono);min-height:68px;border-radius:14px;border:0;background:linear-gradient(#ffe27a,var(--tag));color:#1a1300;cursor:pointer;box-shadow:0 5px 0 #8a6200;clip-path:polygon(14px 0,100% 0,100% 100%,14px 100%,0 50%);transition:transform .06s}
+.choice:hover{filter:brightness(1.08)}.choice:active{transform:translateY(4px)}
+.choice.no{background:#3a1a24;color:#ff9fb2;box-shadow:none;animation:shake .35s;opacity:.55;pointer-events:none}
+.combo b{display:inline-block}.combo.hot{border-color:var(--sale);box-shadow:0 0 16px rgba(255,61,90,.45)}
+.combo.pop b{animation:cpop .45s}
+@keyframes cpop{40%{transform:scale(1.8) rotate(-8deg);color:#fff}}
+.lv .st{color:var(--tag);letter-spacing:-.1em}
+body.shake .wrap{animation:shake .3s}
+.q{font-size:26px}.product .name{font-size:22px}.msg{font-size:20px}.pill{font-size:16px}.lv{font-size:15px}.btn{font-size:16px}
+.ptag.expr{font-size:34px}
 /* RTS iframe: вёрстка сама вписывается в рамку (data-rts-fit-off на .wrap, без scale из shell) */
 html.rts-embed-root .wrap{height:100dvh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto;grid-template-areas:"hd hd" "lv lv" "duel side" "prod side" "stash side" "rep side";gap:8px;padding-block:8px}
 html.rts-embed-root header{grid-area:hd}
@@ -256,8 +275,10 @@ html.rts-embed-root .modal{padding:18px}
     <div class="hud">
       <div class="pill">Сэкономил: <b id="saved">0 ₪</b></div>
       <div class="pill">Серия: <b id="streakP">0</b></div>
+      <div class="pill combo" id="comboP" title="Каждые 3 ответа подряд — множитель опыта">Комбо: <b id="combo">×1</b></div>
       <button class="ibtn" id="timerBtn" type="button" aria-pressed="true" title="Бот-перекупщик с таймером">⏱ Бот</button>
-      <button class="ibtn" id="mute" type="button" aria-label="Выключить звук">🔊</button>
+      <button class="ibtn" id="mute" type="button" aria-label="Включить звук">🔇</button>
+      <button class="ibtn" id="pauseBtn" type="button" aria-label="Пауза (P / Esc)" title="Пауза (P / Esc)">⏸ Пауза</button>
     </div>
   </header>
   <nav class="levels" id="levels" aria-label="Уровни"></nav>
@@ -277,9 +298,10 @@ html.rts-embed-root .modal{padding:18px}
       <div class="msg" id="msg"></div>
       <div class="hint" id="hint" hidden></div>
       <div class="explain" id="explain" hidden></div>
+      <div class="choices" id="choices" hidden></div>
       <div class="pad" id="pad"></div>
       <div class="row"><button class="btn" id="tutBtn" type="button">📘 Как считать</button><button class="btn" id="hintBtn" type="button">Подсказка</button><button class="btn freeze" id="freezeBtn" type="button" disabled>❄️ Заморозить бота (0)</button></div>
-      <p class="how">Печатай с клавиатуры, Enter — купить.</p>
+      <p class="how">Жми на ценник или печатай с клавиатуры, Enter — купить. P / Esc — пауза.</p>
     </section>
   </div>
 
@@ -291,11 +313,13 @@ html.rts-embed-root .modal{padding:18px}
   <details class="rts-teacher-only"><summary>Для учителя: как решал</summary><div id="report"></div></details>
 </div>
 
-<div class="overlay" id="start"><div class="modal">
+<div class="overlay" id="start"><div class="modal menu">
   <div class="big" aria-hidden="true">🛍️</div>
   <h3>Скидочный рейд</h3>
   <p>Бот-перекупщик тоже охотится за скидками. Посчитай цену быстрее него, и товар твой. 5 уровней, в конце Чёрная пятница.</p>
-  <button class="btn main" id="playBtn" type="button">Погнали</button>
+  <h4>Тема</h4><div class="chips" id="topics"></div>
+  <h4>Сложность</h4><div class="chips" id="diffs"></div>
+  <button class="btn main huge" id="playBtn" type="button">Погнали ▶</button>
 </div></div>
 
 <script>
@@ -304,6 +328,29 @@ const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
+/* ---- генератор примеров (общий для игр) ---- */
+/* MG: shared procedural problem generator (inline into each game).
+   MG.make(topic, level) -> {q:'7 + 5', a:12, choices:[...4 numbers incl a]}
+   topics: 'add','sub','mul','div','mix'; level: 0 easy, 1 medium, 2 hard */
+var MG=(function(){
+  function R(a,b){return a+Math.floor(Math.random()*(b-a+1));}
+  var LIM={add:[10,50,500],sub:[10,50,500],mulT:[5,10,12]};
+  function add(l){var m=LIM.add[l],x=R(1,m),y=R(1,m);return{q:x+' + '+y,a:x+y};}
+  function sub(l){var m=LIM.sub[l]*2,x=R(2,m),y=R(1,x-1);return{q:x+' − '+y,a:x-y};}
+  function mul(l){var t=LIM.mulT[l],x=R(2,t),y=l==2?R(3,25):R(2,t);return{q:x+' × '+y,a:x*y};}
+  function div(l){var t=LIM.mulT[l],y=R(2,t),a=l==2?R(3,25):R(2,t);return{q:(a*y)+' ÷ '+y,a:a};}
+  var F={add:add,sub:sub,mul:mul,div:div};
+  function choices(a,n){n=n||4;var s={},out=[a];s[a]=1;var spread=Math.max(3,Math.round(Math.abs(a)*0.2));
+    var g=0;while(out.length<n&&g++<200){var d=R(-spread,spread);var c=a+d;if(Math.random()<0.25)c=a+(Math.random()<.5?10:-10);
+      if(c<0||s[c])continue;s[c]=1;out.push(c);}
+    for(var i=out.length-1;i>0;i--){var j=R(0,i),t=out[i];out[i]=out[j];out[j]=t;}return out;}
+  function make(topic,level){var t=topic=='mix'?['add','sub','mul','div'][R(0,3)]:topic;var p=F[t](level|0);p.topic=t;p.choices=choices(p.a);return p;}
+  return{make:make,choices:choices,R:R};
+})();
+const TOPICS=[['pct','Проценты'],['add','Сложение'],['sub','Вычитание'],['mul','Умножение'],['div','Деление'],['mix','Смешанное']];
+const TNAME={add:'Сложение',sub:'Вычитание',mul:'Умножение',div:'Деление'};
+const DIFFS=['Лёгкий','Средний','Сложный'],TF=[2.5,1.7,1.2];
+let topic='pct',diff=1;try{const m=JSON.parse(localStorage.getItem('saleRaidMenu')||'null');if(m){if(TOPICS.some(t=>t[0]===m.topic))topic=m.topic;if(m.diff>=0&&m.diff<=2)diff=m.diff}}catch(e){}
 const GOODS=[['👟','Кроссовки'],['🎧','Наушники'],['🎮','Геймпад'],['📱','Телефон'],['⌚','Смарт-часы'],['🛹','Скейт'],['🧥','Худи'],['🕹️','Приставка'],['🎒','Рюкзак'],['⚽','Мяч'],['🧢','Кепка'],['💻','Ноутбук'],['🚲','Велосипед'],['📷','Камера']];
 
 // каждый генератор даёт целый ответ
@@ -317,15 +364,18 @@ const GEN={
  mix(){if(Math.random()<.5){const pc=pick([10,20,5,25]);const step=pc===25?4:pc===5?20:10;const p=R(3,30)*step;return {kind:'Подорожание и сравнение',p,pc,badge:'+'+pc+'%',up:true,text:`Цена выросла на <span class="hl">${pc}%</span>. Сколько стоит теперь?`,plain:'цена '+p+', +'+pc+'%',a:p+p*pc/100,hint:'Найди '+pc+'% от '+p+' и прибавь к цене.'}}
    const a1=R(10,30)*10,d1=pick([10,20,30]),a2=a1-R(1,4)*10,d2=pick([10,20]);const f1=a1-a1*d1/100,f2=a2-a2*d2/100;if(f1===f2)return GEN.mix();
    return {kind:'Подорожание и сравнение',p:null,cmp:[[a1,d1,f1],[a2,d2,f2]],text:'Где дешевле? Введи <span class="hl">меньшую цену</span> после скидки.',plain:'сравнение '+a1+'−'+d1+'% и '+a2+'−'+d2+'%',a:Math.min(f1,f2),hint:'Посчитай обе цены со скидкой и выбери меньшую.'}},
- boss(){return pick([GEN.any,GEN.sale,GEN.sale,GEN.mix])()}
+ boss(){return pick([GEN.any,GEN.sale,GEN.sale,GEN.mix])()},
+ arith(){const p=MG.make(topic,lv>=3?Math.min(2,diff+1):diff);return {kind:TNAME[p.topic],expr:p.q,top:p.topic,text:'Сколько <span class="hl">₪</span> выбьет касса?',plain:p.q,a:p.a}}
 };
-const LEVELS=[{name:'Быстрые %',gen:'quick',n:6,t:20},{name:'Любой %',gen:'any',n:6,t:28},{name:'Скидки',gen:'sale',n:6,t:32},{name:'Наценка и сравнение',gen:'mix',n:5,t:40},{name:'Чёрная пятница',gen:'boss',n:8,t:26}];
+const PCT_LEVELS=[{name:'Быстрые %',gen:'quick',n:6,t:20},{name:'Любой %',gen:'any',n:6,t:28},{name:'Скидки',gen:'sale',n:6,t:32},{name:'Наценка и сравнение',gen:'mix',n:5,t:40},{name:'Чёрная пятница',gen:'boss',n:8,t:26}];
 
+const ARITH_LEVELS=[{name:'Разминка',gen:'arith',n:6,t:14},{name:'Касса',gen:'arith',n:6,t:15},{name:'Час пик',gen:'arith',n:6,t:14},{name:'Распродажа',gen:'arith',n:6,t:16},{name:'Чёрная пятница',gen:'arith',n:8,t:13}];
+let LEVELS=PCT_LEVELS;
 const RAR=[{n:'Обычный',c:'r-common',xp:1},{n:'Редкий',c:'r-rare',xp:2},{n:'Эпический',c:'r-epic',xp:3},{n:'Легендарный',c:'r-legend',xp:5}];
 const BOTS=[{name:'Перекупщик Вася',color:'#ff8a3d',hi:'Привет! Все скидки сегодня мои.'},{name:'Скальпер-3000',color:'#ff3d5a',hi:'Я считаю проценты за 0,1 секунды.'},{name:'Кибер-барыга',color:'#b44dff',hi:'Скидки? Я их чую за километр.'},{name:'Мега-бот распродаж',color:'#3d8bff',hi:'Два магазина — и оба мои.'},{name:'БОСС Чёрной пятницы',color:'#ffd23f',hi:'Чёрная пятница. Здесь я хозяин.'}];
 const RANKS=[[0,'Новичок'],[10,'Охотник за скидками'],[25,'Знаток процентов'],[45,'Мастер распродаж'],[70,'Гроза перекупщиков'],[100,'Легенда Чёрной пятницы']];
 const FACES={normal:'M24 38 h16',smug:'M24 37 q10 5 16 -3',happy:'M23 35 q9 9 18 0',mad:'M24 40 q8 -6 16 0',frozen:'M24 38 l4 -2 l4 2 l4 -2 l4 2'};
-let prog={xp:0,coll:{}};try{const sv=JSON.parse(localStorage.getItem('saleRaid')||'null');if(sv){prog.xp=+sv.xp||0;prog.coll=sv.coll||{}}}catch(e){}
+let prog={xp:0,coll:{},stars:{}};try{const sv=JSON.parse(localStorage.getItem('saleRaid')||'null');if(sv){prog.xp=+sv.xp||0;prog.coll=sv.coll||{};prog.stars=sv.stars||{}}}catch(e){}
 function saveProg(){try{localStorage.setItem('saleRaid',JSON.stringify(prog))}catch(e){}}
 let rar=0,freezes=0,frozenUntil=0,lastT=0,taunted=false,xpGame=0;
 const fmt=n=>String(+(+n).toFixed(2)).replace('.',',');
@@ -338,11 +388,18 @@ function pctSteps(pc,p){const v10=p/10,v1=p/100;
   if(t){out.push('10% от '+p+' = '+p+' : 10 = '+fmt(v10));parts.push((t>1?t+' × ':'')+fmt(v10))}
   if(u===5){out.push('5% — половина от 10%: '+fmt(v10)+' : 2 = '+fmt(v10/2));parts.push(fmt(v10/2))}else if(u){out.push('1% от '+p+' = '+p+' : 100 = '+fmt(v1));parts.push((u>1?u+' × ':'')+fmt(v1))}
   out.push(pc+'% = '+parts.join(' + ')+' = '+fmt(p*pc/100));return out}
-function stepsOf(t){if(t.cmp){const L=t.cmp.map(([a,d,f],i)=>(i?'Магазин Б':'Магазин А')+': '+d+'% от '+a+' = '+fmt(a*d/100)+', цена '+a+' − '+fmt(a*d/100)+' = '+f);return L.concat(['Меньшая цена: '+t.a+' ₪'])}
+function stepsOf(t){if(t.expr)return arithSteps(t);if(t.cmp){const L=t.cmp.map(([a,d,f],i)=>(i?'Магазин Б':'Магазин А')+': '+d+'% от '+a+' = '+fmt(a*d/100)+', цена '+a+' − '+fmt(a*d/100)+' = '+f);return L.concat(['Меньшая цена: '+t.a+' ₪'])}
   const s=pctSteps(t.pc,t.p);const x=t.p*t.pc/100;
   if(t.badge&&t.up)return s.concat(['Новая цена: '+t.p+' + '+fmt(x)+' = '+t.a+' ₪']);
   if(t.badge)return s.concat(['Платим: '+t.p+' − '+fmt(x)+' = '+t.a+' ₪']);
   return s}
+const AH={add:['Сложи сначала десятки (сотни), потом единицы.','Сложи две части вместе.'],sub:['Вычти сначала десятки (сотни), потом единицы.','Или иди от меньшего числа к большему «добором».'],mul:['Вспомни таблицу: ищи знакомый ряд.','Большое число разбей: 14 × 6 = 10 × 6 + 4 × 6.'],div:['Деление — обратное умножению: какое число × делитель даст делимое?','Перебирай таблицу на делитель.']};
+function arithSteps(t){const m=t.expr.split(' '),x=+m[0],o=m[1],y=+m[2];
+  if(o==='+'&&x>=10&&y>=10){const yt=y-y%10;return [x+' + '+yt+' = '+(x+yt),(x+yt)+' + '+(y%10)+' = '+t.a+' ₪']}
+  if(o==='−'&&y>=10){const yt=y-y%10;return [x+' − '+yt+' = '+(x-yt),(x-yt)+' − '+(y%10)+' = '+t.a+' ₪']}
+  if(o==='×'&&y>10){const yt=y-y%10;return [x+' × '+yt+' = '+x*yt,x+' × '+(y%10)+' = '+x*(y%10),x*yt+' + '+x*(y%10)+' = '+t.a+' ₪']}
+  if(o==='÷')return ['Ищем: ? × '+y+' = '+x,t.a+' × '+y+' = '+x+', значит ответ '+t.a+' ₪'];
+  return [t.expr+' = '+t.a+' ₪']}
 const TUT=[
  {title:'Быстрые проценты',rules:['100% — это вся цена','50% — половина: делим на 2','25% — четверть: делим на 4','10% — делим на 10','20% — это 10% два раза'],ex:['25% от 80 ₪','80 : 4 = 20'],tot:'ОТВЕТ: 20 ₪'},
  {title:'Любой процент',rules:['Сначала найди 10%: дели на 10','5% — половина от 10%','1% — дели на 100','Собери нужный процент из кусочков'],ex:['35% от 200 ₪','10% = 20','5% = 10','35% = 3 × 20 + 10'],tot:'ОТВЕТ: 70 ₪'},
@@ -354,7 +411,8 @@ let lv=0,round=0,task=null,input='',busy=false,me=0,bot=0,streak=0,saved=0,timer
 const log=LEVELS.map(()=>[]);
 
 // звук
-let ac=null,muted=false;function audio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
+let ac=null,muted=true;try{muted=localStorage.getItem('mg-sound')!=='on'}catch(e){}
+let pauseAt=0;function audio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
 addEventListener('pointerdown',audio);addEventListener('keydown',audio);
 function tone(f,d,type='square',v=.06,delay=0){if(!ac||muted)return;const t=ac.currentTime+delay;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
 const sWin=()=>{tone(784,.08);tone(1047,.1,'square',.06,.07);tone(1568,.18,'triangle',.08,.14)};
@@ -372,7 +430,7 @@ function flash(c){const f=el('div','flash');f.style.setProperty('--fc',c);docume
 function burst(x,y,n=40){const C=['#ffd23f','#ff3d5a','#3ddcff','#38e08a','#fff'];for(let i=0;i<n;i++){const a=Math.random()*6.28,s=2+Math.random()*7;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-3,l:1,r:3+Math.random()*4,c:C[i%5],rot:Math.random()*6})}if(!on)loop()}
 function loop(){on=true;const d=DPR;ctx.clearRect(0,0,fx.width,fx.height);parts=parts.filter(p=>p.l>0);parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=p.coin?.12:.22;p.l-=p.coin?.012:.017;p.rot+=p.coin?.12:.2;ctx.globalAlpha=Math.max(0,Math.min(1,p.l));if(p.coin){const w=Math.abs(Math.cos(p.rot))*p.r*d;ctx.save();ctx.translate(p.x*d,p.y*d);ctx.fillStyle='#f5b800';ctx.strokeStyle='#8a6200';ctx.lineWidth=2*d;ctx.beginPath();ctx.ellipse(0,0,Math.max(1,w),p.r*d,0,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.ellipse(-w*.25,-p.r*d*.3,Math.max(.5,w*.35),p.r*d*.35,0,0,7);ctx.fill();ctx.restore();return}ctx.fillStyle=p.c;ctx.save();ctx.translate(p.x*d,p.y*d);ctx.rotate(p.rot);ctx.fillRect(-p.r*d/2,-p.r*d/4,p.r*d,p.r*d/2);ctx.restore()});ctx.globalAlpha=1;if(parts.length)requestAnimationFrame(loop);else on=false}
 
-function drawLevels(){const nav=$('levels');nav.replaceChildren();LEVELS.forEach((L,i)=>{const b=el('button','lv',(i+1)+'. '+L.name);b.type='button';b.setAttribute('aria-current',String(i===lv));const l=log[i];if(l.length>=L.n){const w=l.filter(x=>x.won).length;b.append(el('span','w',' '+w+'/'+L.n))}b.onclick=()=>go(i);nav.append(b)})}
+function drawLevels(){const nav=$('levels');nav.replaceChildren();LEVELS.forEach((L,i)=>{const b=el('button','lv',(i+1)+'. '+L.name);b.type='button';b.setAttribute('aria-current',String(i===lv));const l=log[i];if(l.length>=L.n){const w=l.filter(x=>x.won).length;b.append(el('span','w',' '+w+'/'+L.n))}const st=prog.stars[starKey(i)];if(st)b.append(el('span','st',' '+'★'.repeat(st)));b.onclick=()=>go(i);nav.append(b)})}
 function drawProduct(){const P=$('product');P.replaceChildren();P.className='product '+RAR[rar].c;void P.offsetWidth;P.classList.add('enter');
   P.append(el('div','rar',RAR[rar].n+' · +'+RAR[rar].xp+' XP'));
   const st=el('div','stage');st.append(el('div','spot'),el('div','shadow'),el('div','ped'),el('div','em',good[0]));
@@ -380,19 +438,24 @@ function drawProduct(){const P=$('product');P.replaceChildren();P.className='pro
   P.append(st);
   if(task.badge){const b=el('div','badge'+(task.up?' up':''),task.badge);P.append(b)}
   if(task.cmp){const c=el('div','cmp');task.cmp.forEach(([a,d],i)=>{const x=el('div');x.append(el('span',null,(i?'Магазин Б':'Магазин А')+' · −'+d+'%'));const t=el('b','ptag',a+' ₪');x.append(t);c.append(x)});P.append(el('div','name',good[1]),c)}
+  else if(task.expr){const row=el('div','tagrow');row.append(el('span','ptag expr',task.expr),el('div','name',good[1]));P.append(row)}
   else{const row=el('div','tagrow');row.append(el('span','ptag',task.p+' ₪'),el('div','name',good[1]));P.append(row)}
   const q=el('p','q');q.innerHTML=task.text;P.append(q)}
 function face(f,line){const m=$('botMouth');m.setAttribute('d',FACES[f]||FACES.normal);$('botBrows').setAttribute('opacity',f==='mad'||f==='smug'?'1':'0');$('botEyes').setAttribute('fill',f==='frozen'?'#e8fbff':'#3ddcff');$('botAv').classList.toggle('frozen',f==='frozen');if(line){const b=$('bubble');b.textContent=line;b.style.animation='none';void b.offsetWidth;b.style.animation=''}}
+function starKey(i){return topic+diff+':'+i}
+function drawChoices(){const c=$('choices');c.replaceChildren();c.hidden=diff>=2;$('pad').hidden=diff<2;$('pad').hidden=diff<2;if(diff>=2)return;MG.choices(task.a).forEach(v=>{const b=el('button','choice',v+' ₪');b.type='button';b.onclick=()=>{if(busy)return;input=String(v);drawScreen();const ok=v===task.a;submit();if(!ok)b.classList.add('no')};c.append(b)})}
+function comboMult(){return Math.min(3,1+Math.floor(streak/3))}
+function drawCombo(pop){const m=comboMult();$('combo').textContent='×'+m;$('comboP').classList.toggle('hot',m>1);if(pop){const p=$('comboP');p.classList.remove('pop');void p.offsetWidth;p.classList.add('pop')}}
 function rollRar(){const w=lv===4?[.35,.3,.2,.15]:[.55,.28,.13,.04];let r=Math.random();for(let i=0;i<4;i++){if(r<w[i])return i;r-=w[i]}return 0}
 function stamp(text,ok){const st=el('div','stamp '+(ok?'ok':'bad'),text);$('product').append(st)}
 function drawRank(){let i=0;RANKS.forEach((r,j)=>{if(prog.xp>=r[0])i=j});const lo=RANKS[i][0],hi=RANKS[i+1]?RANKS[i+1][0]:lo;$('rank').textContent=RANKS[i][1];$('xpBar').style.width=(hi>lo?(prog.xp-lo)/(hi-lo)*100:100)+'%';$('xpTxt').textContent=prog.xp+' XP'+(RANKS[i+1]?' / '+hi:'');
   const c=$('coll');c.replaceChildren();let got=0;GOODS.forEach(([e,n])=>{const k=prog.coll[n];const s=el('span',k!=null?'got c'+k:'',e);s.title=k!=null?n+' — '+RAR[k].n.toLowerCase():'ещё не добыто';if(k!=null)got++;c.append(s)});$('collN').textContent=got+'/'+GOODS.length}
 function drawFreeze(){const b=$('freezeBtn');b.textContent='❄️ Заморозить бота ('+freezes+')';b.disabled=!freezes||!timerOn||busy}
 function newRound(){good=pick(GOODS);rar=rollRar();taunted=false;task=GEN[LEVELS[lv].gen]();face('normal',round===0?BOTS[lv].hi:pick(['Этот товар мой.','Считай быстрее, человек.','Я уже бегу к кассе!','Скидка? Обожаю скидки.']));$('botName').textContent=BOTS[lv].name;$('botAv').style.color=BOTS[lv].color;input='';hintShown=false;hintStep=0;wrongs=0;waitNext=false;penalty=0;cur={kind:task.kind,q:task.plain,a:task.a,won:false,first:true,hint:false,ms:0};
-  drawProduct();drawScreen();$('msg').textContent='';$('msg').className='msg';$('hint').hidden=true;$('hint').replaceChildren();$('explain').hidden=true;$('hintBtn').disabled=false;$('hintBtn').textContent='Подсказка';
+  drawProduct();drawChoices();drawScreen();$('msg').textContent='';$('msg').className='msg';$('hint').hidden=true;$('hint').replaceChildren();$('explain').hidden=true;$('hintBtn').disabled=false;$('hintBtn').textContent='Подсказка';
   $('lvTitle').textContent=LEVELS[lv].name+' · раунд '+(round+1)+' из '+LEVELS[lv].n;
   $('meBar').style.width='0%';startTimer();drawFreeze()}
-function startTimer(){cancelAnimationFrame(raf);const n=LEVELS[lv].n;const T=LEVELS[lv].t*1000*(1.5-.6*round/Math.max(1,n-1));t0=performance.now();lastT=t0;frozenUntil=0;$('botBarBox').classList.remove('frozen');$('botBar').style.width='0%';$('botBarBox').classList.remove('rush');let lastTick=0;
+function startTimer(){cancelAnimationFrame(raf);const n=LEVELS[lv].n;const T=LEVELS[lv].t*1000*TF[diff]*(1.5-.6*round/Math.max(1,n-1));t0=performance.now();lastT=t0;frozenUntil=0;$('botBarBox').classList.remove('frozen');$('botBar').style.width='0%';$('botBarBox').classList.remove('rush');let lastTick=0;
   if(!timerOn){$('botBar').style.width='0%';return}
   const step=t=>{if(busy||!document.contains($('botBar')))return;if(paused){t0+=t-lastT;lastT=t;raf=requestAnimationFrame(step);return}if(t<frozenUntil){t0+=t-lastT}else if(frozenUntil){frozenUntil=0;$('botBarBox').classList.remove('frozen');face('mad','Кто меня заморозил?!')}lastT=t;const k=Math.min(1,(t-t0+penalty)/T);$('botBar').style.width=(k*100)+'%';if(k>.75&&!frozenUntil){$('botBarBox').classList.add('rush');if(!taunted){taunted=true;face('smug','Почти моё…')}if(t-lastTick>500){sTick();lastTick=t}}
     if(k>=1){botWins();return}raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)}
@@ -401,16 +464,17 @@ function press(k){if(waitNext&&k==='go'){waitNext=false;next();return}if(busy)re
 function submit(){if(!input||busy)return;const v=+input;
   if(v===task.a){busy=true;cancelAnimationFrame(raf);cur.won=true;cur.ms=performance.now()-t0;me++;streak++;const disc=task.badge&&!task.up?task.p-task.a:task.cmp?Math.max(task.cmp[0][2],task.cmp[1][2])-task.a:0;saved+=disc;
     $('msg').className='msg ok';$('msg').textContent=(streak>=3?'🔥 Серия '+streak+'! ':'')+pick(['Твоё!','Забрал!','Раньше бота!','Чистая победа!']);sWin();
-    const gain=RAR[rar].xp;prog.xp+=gain;xpGame+=gain;const prev=prog.coll[good[1]];if(prev==null||rar>prev)prog.coll[good[1]]=rar;saveProg();drawRank();
+    const mult=Math.min(3,1+Math.floor((streak-1)/3));const gain=RAR[rar].xp*mult;if(mult>1)$('msg').textContent+=' Комбо ×'+mult+': +'+gain+' XP';drawCombo(streak%3===0);prog.xp+=gain;xpGame+=gain;const prev=prog.coll[good[1]];if(prev==null||rar>prev)prog.coll[good[1]]=rar;saveProg();drawRank();
     if(streak%3===0&&freezes<2){freezes++;$('msg').textContent+=' Бонус: ❄️ заморозка бота!'}
     stamp('КУПЛЕНО',true);face('mad',pick(['Эй, это было моё!','Как ты так быстро?!','Не честно!','Ладно, следующий мой.']));
     const r=$('product').getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/3,rar>=2||streak>=3?70:40);coinRain(rar>=2?40:18);if(rar>=2)flash(rar===3?'#ffd23f':'#b44dff');$('meBubble').textContent=pick(['Моё!','Изи.','Ещё давай!','Бот, учись.']);addItem(true);hud();drawFreeze();setTimeout(next,1000)}
-  else{cur.first=false;streak=0;sBad();const s=$('screen');s.classList.remove('bad');void s.offsetWidth;s.classList.add('bad');$('msg').className='msg bad';$('msg').textContent=input+' — не то. Бот уже ближе!';penalty+=1500;input='';drawScreen();hud();face('smug',pick(['Ха, мимо!','Спасибо за фору!','Пересчитай, человек.']));wrongs++;if(wrongs>=2&&hintStep<hintList().length)showHint(true)}}
-function botWins(){if(busy)return;busy=true;cur.won=false;cur.first=false;bot++;streak=0;sLose();$('msg').className='msg bad';$('msg').textContent='Бот успел первым. Правильно: '+task.a+' ₪';stamp('УКРАДЕНО',false);$('meBubble').textContent=pick(['Эх…','В следующий раз!','Он читерит!']);face('happy',pick(['Забираю!','Моё! Хе-хе.','Слишком медленно.']));addItem(false);hud();drawFreeze();waitNext=true;showExplain()}
+  else{cur.first=false;streak=0;sBad();const s=$('screen');s.classList.remove('bad');void s.offsetWidth;s.classList.add('bad');$('msg').className='msg bad';$('msg').textContent=input+' — не то. Бот уже ближе!';penalty+=1500;input='';drawScreen();hud();drawCombo(false);document.body.classList.remove('shake');void document.body.offsetWidth;document.body.classList.add('shake');face('smug',pick(['Ха, мимо!','Спасибо за фору!','Пересчитай, человек.']));wrongs++;if(wrongs>=2&&hintStep<hintList().length)showHint(true)}}
+function botWins(){if(busy)return;busy=true;cur.won=false;cur.first=false;bot++;streak=0;drawCombo(false);sLose();$('msg').className='msg bad';$('msg').textContent='Бот успел первым. Правильно: '+task.a+' ₪';stamp('УКРАДЕНО',false);$('meBubble').textContent=pick(['Эх…','В следующий раз!','Он читерит!']);face('happy',pick(['Забираю!','Моё! Хе-хе.','Слишком медленно.']));addItem(false);hud();drawFreeze();waitNext=true;showExplain()}
 function next(){log[lv].push(cur);report();round++;if(round>=LEVELS[lv].n){levelEnd();return}busy=false;newRound()}
 function addItem(win){const s=el('span',win?'':'lost',good[0]);s.title=win?good[1]:'забрал бот';$('items').append(s)}
 function hud(){$('meScore').textContent=me;$('botScore').textContent=bot;$('streakP').textContent=streak;$('saved').textContent=saved+' ₪'}
 function hintStepsOf(t){
+ if(t.expr)return AH[t.top];
  if(t.cmp)return ['Посчитай цену со скидкой в каждом магазине (процент от цены, потом вычти).','Сравни две итоговые цены и введи меньшую.'];
  if(t.badge&&t.up)return ['Найди, на сколько подорожала цена (тот же процент, что в условии).','Прибавь эту надбавку к исходной цене.'];
  if(t.badge)return ['Найди размер скидки в шекелях (процент от цены на бирке).','Вычти скидку из цены.'];
@@ -422,18 +486,18 @@ function showHint(all){if(busy)return;const L=hintList();hintStep=all?L.length:M
   const b=$('hintBtn');if(hintStep>=L.length){b.disabled=true;b.textContent='Подсказка ✓'}else b.textContent='Ещё шаг ('+hintStep+'/'+L.length+')'}
 function showExplain(){$('hint').hidden=true;const e=$('explain');e.hidden=false;e.replaceChildren(el('h4',null,'Разбор'));const ol=el('ol');stepsOf(task).forEach((x,i,a)=>{const li=el('li',i===a.length-1?'ans':null,x);li.style.animationDelay=(i*.25)+'s';ol.append(li)});e.append(ol);
   const b=el('button','btn main','Понятно, дальше ▶');b.type='button';b.onclick=()=>{if(waitNext){waitNext=false;next()}};e.append(b);setTimeout(()=>b.focus(),50)}
-function modal(title,big,text,btns){const ov=el('div','overlay');const m=el('div','modal');m.append(el('div','big',big),el('h3',null,title),el('p',null,text));const row=el('div','row');row.style.justifyContent='center';btns.forEach(([t,c,f])=>{const b=el('button','btn '+c,t);b.type='button';b.onclick=()=>{ov.remove();f()};row.append(b)});m.append(row);ov.append(m);document.body.append(ov);row.querySelector('button').focus()}
+function modal(title,big,text,btns){const ov=el('div','overlay');const m=el('div','modal');m.append(el('div','big',big),el('h3',null,title),el('p',null,text));const row=el('div','row');row.style.justifyContent='center';btns.forEach(([t,c,f])=>{const b=el('button','btn '+c,t);b.type='button';b.onclick=()=>{ov.remove();f()};row.append(b)});m.append(row);ov.append(m);document.body.append(ov);row.querySelector('button').focus();return ov}
 function levelEnd(){cancelAnimationFrame(raf);drawLevels();const l=log[lv],w=l.filter(x=>x.won).length;const win=w>l.length/2;if(win){sFan();if(lv===LEVELS.length-1)try{window.__rtsComplete&&window.__rtsComplete({score:w})}catch(e){}for(let i=0;i<5;i++)setTimeout(()=>burst(innerWidth*(.2+Math.random()*.6),innerHeight*.3,40),i*150)}
-  const last=lv===LEVELS.length-1;
-  modal(win?(last?'Чёрная пятница твоя!':'Уровень за тобой!'):'Бот оказался быстрее',win?'🏆':'🤖','Ты забрал '+w+' из '+l.length+'. Сэкономлено: '+saved+' ₪. Опыт за игру: +'+xpGame+' XP, ранг — '+$('rank').textContent+'.',
+  const last=lv===LEVELS.length-1;const ratio=w/l.length,stars=ratio>=.9?3:ratio>=.7?2:win?1:0;if(stars>(prog.stars[starKey(lv)]||0)){prog.stars[starKey(lv)]=stars;saveProg()}drawLevels();
+  modal(win?(last?'Чёрная пятница твоя!':'Уровень за тобой!'):'Бот оказался быстрее',stars?'⭐'.repeat(stars):'🤖','Ты забрал '+w+' из '+l.length+'. Сэкономлено: '+saved+' ₪. Опыт за игру: +'+xpGame+' XP, ранг — '+$('rank').textContent+'.',
    last||!win?[['Ещё раз','main',()=>go(lv,true)]].concat(!last&&!win?[['Дальше всё равно','',()=>go(lv+1)]]:[]):[['Дальше: '+LEVELS[lv+1].name,'main',()=>go(lv+1)],['Ещё раз','',()=>go(lv,true)]])}
 function tutorial(onClose){const T=TUT[lv];const ov=el('div','overlay');const m=el('div','modal tut');
   m.append(el('div','lvl','Уровень '+(lv+1)+' · как считать'),el('h3',null,T.title));
   const ul=el('ul','rules');T.rules.forEach((r,i)=>{const li=el('li',null,r);li.style.animationDelay=(i*.12)+'s';ul.append(li)});m.append(ul);
   const rc=el('div','receipt');rc.append(el('div','h','ЧЕК · ПРИМЕР'));T.ex.forEach((x,i)=>{const d=el('div',null,x);d.style.animationDelay=(.5+i*.25)+'s';rc.append(d)});const tt=el('div','tot',T.tot);tt.style.animationDelay=(.5+T.ex.length*.25)+'s';rc.append(tt);m.append(rc);
   const b=el('button','btn main',onClose?'Понял, в бой!':'Вернуться к раунду');b.type='button';b.style.alignSelf='center';b.onclick=()=>{ov.remove();paused=false;if(onClose)onClose()};m.append(b);ov.append(m);document.body.append(ov);setTimeout(()=>b.focus(),50)}
-function go(n,reset){cancelAnimationFrame(raf);document.querySelectorAll('.overlay').forEach(o=>o.remove());lv=n;round=0;busy=false;waitNext=false;log[lv]=[];drawLevels();tutorial(()=>newRound())}
-function report(){const box=$('report');box.replaceChildren();const kinds=['Быстрые %','Любой %','Цена со скидкой','Подорожание и сравнение'];const all=log.flat();
+function go(n,reset){cancelAnimationFrame(raf);paused=false;document.querySelectorAll('.overlay:not(#start)').forEach(o=>o.remove());lv=n;round=0;busy=false;waitNext=false;log[lv]=[];drawLevels();if(topic==='pct')tutorial(()=>newRound());else newRound()}
+function report(){const box=$('report');box.replaceChildren();const kinds=['Быстрые %','Любой %','Цена со скидкой','Подорожание и сравнение','Сложение','Вычитание','Умножение','Деление'].filter(k=>log.flat().some(x=>x.kind===k));const all=log.flat();
   const tb=el('table');const h=el('tr');['Тема','С первой попытки','Подсказка','Среднее время','Вывод'].forEach(x=>h.append(el('th',null,x)));tb.append(h);
   kinds.forEach(k=>{const l=all.filter(x=>x.kind===k);const f=l.filter(x=>x.won&&x.first).length,hi=l.filter(x=>x.hint).length;const ws=l.filter(x=>x.won);const avg=ws.length?Math.round(ws.reduce((s,x)=>s+x.ms,0)/ws.length/1000)+' с':'—';
     let v='—',c='';if(l.length){const r=f/l.length;if(r>=.8){v='уверенно';c='st-ok'}else if(r>=.5){v='почти';c='st-mid'}else{v='тренировать';c='st-bad'}}
@@ -441,24 +505,33 @@ function report(){const box=$('report');box.replaceChildren();const kinds=['Бы
   const miss=all.filter(x=>!x.first).map(x=>x.q+' → '+x.a);if(miss.length)box.append(el('p','how','Ошибки и проигранные раунды: '+miss.join('; ')))}
 
 const pad=$('pad');['7','8','9','4','5','6','1','2','3','del','0','go'].forEach(k=>{const b=el('button','key'+(k==='go'?' go':k==='del'?' del':''),k==='del'?'⌫':k==='go'?'Купить':k);b.type='button';b.dataset.k=k;b.setAttribute('aria-label',k==='del'?'Стереть':k==='go'?'Купить':k);b.onclick=()=>press(k);pad.append(b)});
-addEventListener('keydown',e=>{if(document.querySelector('.overlay'))return;let k=null;if(/^[0-9]$/.test(e.key))k=e.key;else if(e.key==='Backspace')k='del';else if(e.key==='Enter')k='go';if(k){e.preventDefault();press(k);const b=pad.querySelector('[data-k="'+k+'"]');if(b){b.classList.add('press');setTimeout(()=>b.classList.remove('press'),90)}}});
+addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='p'||e.key==='P'||e.key==='з'||e.key==='З'){if(document.querySelector('.overlay.pz')){resume();return}if(!document.querySelector('.overlay:not([hidden])')){e.preventDefault();pause()}return}if(document.querySelector('.overlay:not([hidden])'))return;let k=null;if(/^[0-9]$/.test(e.key))k=e.key;else if(e.key==='Backspace')k='del';else if(e.key==='Enter')k='go';if(k){e.preventDefault();press(k);const b=pad.querySelector('[data-k="'+k+'"]');if(b){b.classList.add('press');setTimeout(()=>b.classList.remove('press'),90)}}});
 $('hintBtn').onclick=()=>showHint(false);
-$('tutBtn').onclick=()=>{if(document.querySelector('.overlay'))return;paused=true;tutorial(null)};
+$('tutBtn').onclick=()=>{if(document.querySelector('.overlay:not([hidden])'))return;paused=true;tutorial(null)};
 $('product').addEventListener('pointermove',e=>{const r=e.currentTarget.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;const em=e.currentTarget.querySelector('.em');if(em){em.style.setProperty('--ry',(x*36)+'deg');em.style.setProperty('--rx',(-y*24)+'deg')}});
 $('product').addEventListener('pointerleave',e=>{const em=e.currentTarget.querySelector('.em');if(em){em.style.setProperty('--ry','0deg');em.style.setProperty('--rx','0deg')}});
 $('freezeBtn').onclick=()=>{if(!freezes||busy||!timerOn)return;freezes--;frozenUntil=performance.now()+5000;$('botBarBox').classList.add('frozen');$('botBarBox').classList.remove('rush');face('frozen','Бр-р-р… не могу двигаться!');drawFreeze()};
 drawRank();
 $('timerBtn').onclick=()=>{timerOn=!timerOn;setTimeout(drawFreeze);$('timerBtn').setAttribute('aria-pressed',String(timerOn));$('timerBtn').textContent=timerOn?'⏱ Бот':'⏱ Без бота';$('botBarBox').parentElement.style.opacity=timerOn?1:.35;if(!busy)startTimer()};
-$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊';$('mute').setAttribute('aria-label',muted?'Включить звук':'Выключить звук')};
+$('mute').onclick=()=>{muted=!muted;try{localStorage.setItem('mg-sound',muted?'off':'on')}catch(e){}if(!muted)audio();$('mute').textContent=muted?'🔇':'🔊';$('mute').setAttribute('aria-label',muted?'Включить звук':'Выключить звук')};
 addEventListener('resize',size);size();
 // первый раунд стартует только после «Погнали», чтобы бот не бежал за заставкой
 // стартовый уровень по классу (?grade=5…8 → уровни 1…4)
 const grade=+new URLSearchParams(location.search).get('grade');
-$('playBtn').onclick=()=>{audio();$('start').remove();go(grade>=5&&grade<=8?grade-5:0)};
-$('playBtn').focus();
+function chips(box,list,get,set){box.replaceChildren();list.forEach(([v,t])=>{const b=el('button','chip',t);b.type='button';b.setAttribute('aria-pressed',String(get()===v));b.onclick=()=>{set(v);chips(box,list,get,set)};box.append(b)})}
+function drawMenu(){chips($('topics'),TOPICS,()=>topic,v=>topic=v);chips($('diffs'),DIFFS.map((t,i)=>[i,t]),()=>diff,v=>diff=v)}
+function showMenu(){cancelAnimationFrame(raf);busy=true;paused=false;document.querySelectorAll('.overlay:not(#start)').forEach(o=>o.remove());drawMenu();$('start').hidden=false;$('playBtn').focus()}
+function pause(){if(paused||busy&&!waitNext)return;paused=true;pauseAt=performance.now();const ov=modal('Пауза','⏸','Бот тоже замер. Можно выдохнуть.',[['▶ Продолжить','main',resume],['Меню','',showMenu]]);ov.classList.add('pz')}
+function resume(){document.querySelectorAll('.overlay.pz').forEach(o=>o.remove());if(!paused)return;if(frozenUntil)frozenUntil+=performance.now()-pauseAt;paused=false}
+$('pauseBtn').onclick=()=>{if(document.querySelector('.overlay.pz'))resume();else if(!document.querySelector('.overlay:not([hidden])'))pause()};
+$('mute').textContent=muted?'🔇':'🔊';
+$('playBtn').onclick=()=>{audio();try{localStorage.setItem('saleRaidMenu',JSON.stringify({topic,diff}))}catch(e){}
+  $('start').hidden=true;LEVELS=topic==='pct'?PCT_LEVELS:ARITH_LEVELS;for(let i=0;i<log.length;i++)log[i]=[];me=bot=streak=saved=xpGame=0;freezes=0;$('items').replaceChildren();hud();drawCombo(false);report();
+  $('tutBtn').hidden=topic!=='pct';go(topic==='pct'&&grade>=5&&grade<=8?grade-5:0)};
+drawMenu();$('playBtn').focus();
 })();
 </script>
-<script src="/games/rts-student-shell.js"></script>
-<script src="/games/rts-embed.js" data-game="sale-raid"></script>
+<script>/* RTS-обвязка нужна только на платформе (/games/…); на GitHub Pages её нет */
+if(location.pathname.indexOf('/games/')===0){['/games/rts-student-shell.js','/games/rts-embed.js'].forEach(function(src){var e=document.createElement('script');e.src=src;e.async=false;if(/embed/.test(src))e.dataset.game='sale-raid';document.body.appendChild(e)})}</script>
 </body>
 </html>
