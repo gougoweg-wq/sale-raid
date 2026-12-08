@@ -1,0 +1,22 @@
+{
+  "id": "sale-raid",
+  "title_ru": "Скидочный рейд",
+  "title_en": "Sale Raid",
+  "topics": [
+    "pct",
+    "add",
+    "sub",
+    "mul",
+    "div",
+    "mix",
+    "frac",
+    "eq"
+  ],
+  "difficulties": [
+    "easy",
+    "medium",
+    "hard"
+  ],
+  "thumbnail": "thumb.webp",
+  "entry": "index.html"
+}
