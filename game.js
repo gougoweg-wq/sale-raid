@@ -87,6 +87,7 @@ function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, lowQ ? 1 : 2);
   W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   k = Math.min(W / 1280, H / 720); ox = (W - 1280 * k) / 2; oy = (H - 720 * k) / 2;
+  $('top').style.fontSize = (16 * Math.max(.8, Math.min(2, k))).toFixed(1) + 'px';
 }
 // layout constants (virtual px)
 const PROD = { x: 270, y: 560 }, RAIL = 300, TAG = { x: 650, y: 322, w: 132, h: 118, gap: 150 }, LANE = 668, Q = { x: 650, y: 150, w: 590 };

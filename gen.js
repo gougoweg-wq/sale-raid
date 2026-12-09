@@ -8,6 +8,23 @@ const NAMES = {
   en: { milk: 'Milk', cheese: 'Cheese', bread: 'Bread', cereal: 'Cereal', juice: 'Juice', can: 'Beans', eggs: 'Eggs', banana: 'Bananas', choco: 'Chocolate', yogurt: 'Yoghurt', melon: 'Melon', tea: 'Tea' },
 };
 export const goodName = (g, lang) => (NAMES[lang] || NAMES.en)[g];
+// Counting units per product, so questions read "3 loaves of bread" / "3 батона хлеба", never "3 packs of melon".
+const UNIT_EN = { milk: ['carton', 'cartons', 'of milk'], cheese: ['piece', 'pieces', 'of cheese'], bread: ['loaf', 'loaves', 'of bread'], cereal: ['box', 'boxes', 'of cereal'],
+  juice: ['carton', 'cartons', 'of juice'], can: ['can', 'cans', 'of beans'], eggs: ['box', 'boxes', 'of eggs'], banana: ['bunch', 'bunches', 'of bananas'],
+  choco: ['bar', 'bars', 'of chocolate'], yogurt: ['yoghurt', 'yoghurts', ''], melon: ['melon', 'melons', ''], tea: ['pack', 'packs', 'of tea'] };
+const UNIT_RU = { milk: ['пакет', 'пакета', 'пакетов', 'молока'], cheese: ['кусок', 'куска', 'кусков', 'сыра'], bread: ['батон', 'батона', 'батонов', 'хлеба'],
+  cereal: ['коробка', 'коробки', 'коробок', 'хлопьев'], juice: ['пакет', 'пакета', 'пакетов', 'сока'], can: ['банка', 'банки', 'банок', 'фасоли'],
+  eggs: ['упаковка', 'упаковки', 'упаковок', 'яиц'], banana: ['связка', 'связки', 'связок', 'бананов'], choco: ['плитка', 'плитки', 'плиток', 'шоколада'],
+  yogurt: ['йогурт', 'йогурта', 'йогуртов', ''], melon: ['арбуз', 'арбуза', 'арбузов', ''], tea: ['пачка', 'пачки', 'пачек', 'чая'] };
+const ruForm = (n, f) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? f[0] : a >= 2 && a <= 4 && (b < 12 || b > 14) ? f[1] : f[2]; };
+// "3 loaves of bread" / "3 батона хлеба"
+export function count(g, n, lang) {
+  if (lang === 'ru') { const u = UNIT_RU[g]; return `${n} ${ruForm(n, u)}${u[3] ? ' ' + u[3] : ''}`; }
+  const u = UNIT_EN[g]; return `${n} ${n === 1 ? u[0] : u[1]}${u[2] ? ' ' + u[2] : ''}`;
+}
+// "1 батон" / "one loaf"
+const one = (g, lang) => lang === 'ru' ? '1 ' + UNIT_RU[g][0] : 'one ' + UNIT_EN[g][0];
+const costRu = n => ruForm(n, ['стоит', 'стоят', 'стоят']);
 const CUR = { ru: '₽', en: '$' };
 
 // Four price tags: the answer plus typical slips (forgot to subtract, added instead, used the % as money...),
@@ -48,13 +65,13 @@ export function makeTask(topic, d, lang = 'ru', rnd = Math.random) {
     const x = R(d === 0 ? 12 : 4, d === 0 ? 90 : 40, rnd), a = R(2, d === 0 ? 5 : 6, rnd), b = 5 * R(1, d === 0 ? 8 : 6, rnd);
     if (k === 'add') return { topic, good, old: null, badge: 'x', lines: [ru ? `${name} и пакет за ${b} ${c} стоят ${x + b} ${c}. Сколько стоит ${name.toLowerCase()}?` : `${name} and a ${c}${b} bag cost ${c}${x + b}. Price of the ${name.toLowerCase()}?`], q: `x + ${b} = ${x + b}`, ans: x, why: `x = ${x + b} − ${b} = ${x}`, saved: 0, opts: tags(x, [x + 2 * b, x + b], rnd) };
     if (k === 'sub') return { topic, good, old: null, badge: 'x', lines: [ru ? `После скидки ${b} ${c} цена ${x} ${c}. Какая была цена?` : `After ${c}${b} off it costs ${c}${x}. What was the price?`], q: `x − ${b} = ${x}`, ans: x + b, why: `x = ${x} + ${b} = ${x + b}`, saved: b, opts: tags(x + b, [x - b, x], rnd) };
-    if (k === 'mul') return { topic, good, old: null, badge: 'x', lines: [ru ? `${name}: ${a} шт. стоят ${a * x} ${c}. Сколько стоит одна штука?` : `${a} packs of ${name.toLowerCase()} cost ${c}${a * x}. How much is one pack?`], q: `${a}x = ${a * x}`, ans: x, why: `x = ${a * x} ÷ ${a} = ${x}`, saved: 0, opts: tags(x, [a * x - a, x + a], rnd) };
-    if (k === 'lin') return { topic, good, old: null, badge: 'x', lines: [ru ? `${name}: ${a} шт. и пакет за ${b} ${c} — всего ${a * x + b} ${c}. Сколько стоит одна штука?` : `${a} packs of ${name.toLowerCase()} and a ${c}${b} bag cost ${c}${a * x + b}. How much is one pack?`], q: `${a}x + ${b} = ${a * x + b}`, ans: x, why: `${a}x = ${a * x + b} − ${b} = ${a * x} → x = ${x}`, saved: 0, opts: tags(x, [(a * x + 2 * b) / a, a * x, (a * x + b) - b * a], rnd) };
-    return { topic, good, old: null, badge: 'x', lines: [ru ? `Цену подняли на ${b} ${c}. ${name}: ${a} шт. теперь стоят ${a * (x + b)} ${c}. Сколько стоила одна штука раньше?` : `The price went up by ${c}${b}. Now ${a} packs cost ${c}${a * (x + b)}. What was the old price of one pack?`], q: `${a}(x + ${b}) = ${a * (x + b)}`, ans: x, why: `x + ${b} = ${a * (x + b)} ÷ ${a} = ${x + b} → x = ${x}`, saved: 0, opts: tags(x, [x + b, x + 2 * b, a * x], rnd) };
+    if (k === 'mul') return { topic, good, old: null, badge: 'x', lines: [ru ? `${count(good, a, L)} ${costRu(a)} ${a * x} ${c}. Сколько стоит ${one(good, L)}?` : `${count(good, a, L)} cost ${c}${a * x}. How much is ${one(good, L)}?`], q: `${a}x = ${a * x}`, ans: x, why: `x = ${a * x} ÷ ${a} = ${x}`, saved: 0, opts: tags(x, [a * x - a, x + a], rnd) };
+    if (k === 'lin') return { topic, good, old: null, badge: 'x', lines: [ru ? `${count(good, a, L)} и сумка за ${b} ${c} — всего ${a * x + b} ${c}. Сколько стоит ${one(good, L)}?` : `${count(good, a, L)} and a ${c}${b} bag cost ${c}${a * x + b}. How much is ${one(good, L)}?`], q: `${a}x + ${b} = ${a * x + b}`, ans: x, why: `${a}x = ${a * x + b} − ${b} = ${a * x} → x = ${x}`, saved: 0, opts: tags(x, [(a * x + 2 * b) / a, a * x, (a * x + b) - b * a], rnd) };
+    return { topic, good, old: null, badge: 'x', lines: [ru ? `Цену подняли на ${b} ${c}. Теперь ${count(good, a, L)} ${costRu(a)} ${a * (x + b)} ${c}. Какой была цена 1 ${UNIT_RU[good][1]}?` : `The price went up by ${c}${b}. Now ${count(good, a, L)} cost ${c}${a * (x + b)}. What was the old price of ${one(good, L)}?`], q: `${a}(x + ${b}) = ${a * (x + b)}`, ans: x, why: `x + ${b} = ${a * (x + b)} ÷ ${a} = ${x + b} → x = ${x}`, saved: 0, opts: tags(x, [x + b, x + 2 * b, a * x], rnd) };
   }
   const pr = problem(topic, d, lang, rnd); const [u, v] = pr.nums;
   if (pr.kind === 'add') { const other = goodName(pick(GOODS.filter(g => g !== good), rnd), L); return { topic, good, old: null, badge: '+', lines: [ru ? `${name} ${u} ${c} + ${other.toLowerCase()} ${v} ${c}. Итого?` : `${name} ${c}${u} + ${other.toLowerCase()} ${c}${v}. Total?`], q: pr.q, ans: pr.ans, why: pr.why, saved: 0, opts: tags(pr.ans, [pr.ans + 10, Math.abs(u - v)], rnd) }; }
   if (pr.kind === 'sub') return { topic, good, old: v, badge: '−', lines: [ru ? `${name} стоит ${v} ${c}. Даёшь ${u} ${c}. Сколько сдачи?` : `${name} costs ${c}${v}. You pay with ${c}${u}. How much change?`], q: pr.q, ans: pr.ans, why: pr.why, saved: 0, opts: tags(pr.ans, [u + v, pr.ans + 10, pr.ans - 10], rnd) };
-  if (pr.kind === 'mul') return { topic, good, old: v, badge: '×' + u, lines: [ru ? `${name}: ${u} шт. по ${v} ${c}. Сколько всего?` : `${u} packs of ${name.toLowerCase()} at ${c}${v} each. How much in total?`], q: pr.q, ans: pr.ans, why: pr.why, saved: 0, opts: tags(pr.ans, [u + v, pr.ans + u, pr.ans - v], rnd) };
-  return { topic, good, old: u, badge: '÷' + v, lines: [ru ? `Упаковка из ${v} шт. стоит ${u} ${c}. Цена одной?` : `A pack of ${v} costs ${c}${u}. Price of one?`], q: pr.q, ans: pr.ans, why: pr.why, saved: 0, opts: tags(pr.ans, [u - v, v, pr.ans + 1], rnd) };
+  if (pr.kind === 'mul') return { topic, good, old: v, badge: '×' + u, lines: [ru ? `${count(good, u, L)} по ${v} ${c}. Сколько всего?` : `${count(good, u, L)} at ${c}${v} each. How much in total?`], q: pr.q, ans: pr.ans, why: pr.why, saved: 0, opts: tags(pr.ans, [u + v, pr.ans + u, pr.ans - v], rnd) };
+  return { topic, good, old: u, badge: '÷' + v, lines: [ru ? `${count(good, v, L)} ${costRu(v)} ${u} ${c}. Сколько стоит ${one(good, L)}?` : `${count(good, v, L)} cost ${c}${u}. How much is ${one(good, L)}?`], q: pr.q, ans: pr.ans, why: pr.why, saved: 0, opts: tags(pr.ans, [u - v, v, pr.ans + 1], rnd) };
 }

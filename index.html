@@ -22,16 +22,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var
 button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block}
-.logo{font:400 26px/1 var(--disp);color:var(--paper);background:var(--pink);padding:6px 12px 8px;text-shadow:2px 2px 0 var(--blue);display:inline-block;transform:rotate(-1.5deg)}
+.logo{font:400 1.625em/1 var(--disp);color:var(--paper);background:var(--pink);padding:.23em .46em .3em;text-shadow:.08em .08em 0 var(--blue);display:inline-block;transform:rotate(-1.5deg)}
 
 /* game HUD */
-#top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:14px;padding:12px 18px;z-index:3}
+/* top bar sizes are in em: game.js sets its font-size from the scene scale so it grows on big screens */
+#top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:.875em;padding:.75em 1.125em;z-index:3;font-size:16px}
 #top .sp{flex:1}
-.chip{font:600 16px var(--body);border:2px solid var(--ink);padding:5px 10px;background:var(--paper)}
+.chip{font:600 1em var(--body);border:.125em solid var(--ink);padding:.31em .62em;background:var(--paper)}
 .chip b{font-weight:800}
 #streak{background:var(--yel)}
-.ib{background:var(--paper);border:2px solid var(--ink);padding:6px 10px;font:600 15px var(--body);display:flex;align-items:center;gap:6px;min-height:40px}
-.ib svg{width:18px;height:18px}
+.ib{background:var(--paper);border:.125em solid var(--ink);padding:.4em .66em;font:600 .94em var(--body);display:flex;align-items:center;gap:.4em;min-height:2.66em}
+.ib svg{width:1.2em;height:1.2em}
 
 /* flyer menu */
 .screen{position:fixed;inset:0;z-index:10;overflow:auto;padding:3vh 3vw}
