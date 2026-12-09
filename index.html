@@ -32,29 +32,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 #streak{background:var(--yel)}
 .ib{background:var(--paper);border:2px solid var(--ink);padding:6px 10px;font:600 15px var(--body);display:flex;align-items:center;gap:6px;min-height:40px}
 .ib svg{width:18px;height:18px}
-#aisle{position:fixed;left:18px;right:18px;top:64px;height:34px;z-index:2}
-#story{position:fixed;left:3vw;bottom:4vh;width:52vw;z-index:3}
-#story .k{font:600 15px var(--body);text-transform:uppercase;letter-spacing:.08em;color:var(--blue)}
-#story .l{font:800 clamp(22px,2.6vw,34px)/1.18 var(--body);margin-top:4px}
-#story .f{font:400 clamp(18px,1.8vw,24px) var(--disp);color:var(--blue);margin-top:6px}
-#why{margin-top:8px;font:800 clamp(17px,1.7vw,22px)/1.25 var(--body);background:var(--yel);padding:6px 10px;display:inline-block}
-#gun{position:fixed;right:3vw;top:110px;bottom:3vh;width:min(380px,34vw);display:flex;flex-direction:column;gap:10px;z-index:3}
-#screen{border:3px solid var(--ink);background:var(--paper);display:flex;align-items:baseline;justify-content:flex-end;gap:8px;padding:6px 14px;min-height:76px;box-shadow:5px 5px 0 var(--blue)}
-#screen .v{font:400 clamp(38px,4.6vw,56px)/1.1 var(--disp)}
-#screen .c{font:400 24px var(--disp);color:var(--soft)}
-#screen.bad{animation:shk .35s}
-@keyframes shk{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
-#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.key{font:400 clamp(22px,2.4vw,30px)/1 var(--disp);background:var(--paper);border:2px solid var(--ink);min-height:clamp(44px,7vh,62px)}
-.key:active{background:var(--yel)}
-.key.fire{grid-column:span 3;background:var(--pink);color:#fff;text-shadow:2px 2px 0 var(--blue);font-size:clamp(20px,2vw,26px)}
-.key.fire:active{transform:translateY(2px)}
-#receipt{flex:1;min-height:60px;overflow:hidden;background:#fff;border-left:2px dashed #1c1c1c55;border-right:2px dashed #1c1c1c55;padding:8px 12px;font:600 15px/1.45 var(--body);display:flex;flex-direction:column;justify-content:flex-end}
-#receipt::before{content:attr(data-h);margin-bottom:auto;font:400 15px var(--disp);letter-spacing:.12em;text-align:center;border-bottom:2px dashed #1c1c1c55;padding-bottom:6px}
-#receipt div{display:flex;gap:6px;animation:print .3s steps(4)}
-#receipt div span:nth-child(2){flex:1;border-bottom:1px dotted #1c1c1c66;transform:translateY(-5px)}
-#receipt div.x{color:#b3261e;text-decoration:line-through}
-@keyframes print{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 
 /* flyer menu */
 .screen{position:fixed;inset:0;z-index:10;overflow:auto;padding:3vh 3vw}
@@ -88,20 +65,13 @@ h2{font:400 22px/1 var(--disp);margin:14px 0 10px}
 #eStars svg{width:52px;height:52px}
 .stat{display:flex;gap:24px;flex-wrap:wrap;font:600 14px var(--body);color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
 .stat b{display:block;font:400 30px var(--disp);color:var(--ink);letter-spacing:0;text-transform:none}
-@media (max-width:900px){.flyer{grid-template-columns:1fr}#gun{width:44vw}#story{width:50vw}}
-@media (max-height:640px){#gun{top:100px}.key{min-height:38px}#receipt{display:none}}
+@media (max-width:900px){.flyer{grid-template-columns:1fr}}
 .rts-embed-root .screen{padding:1.5vh 2vw}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="top" hidden><span class="logo" id="gLogo"></span><span class="chip" id="cItem"></span><span class="chip" id="cSaved"></span><span class="chip" id="streak" hidden></span><span class="sp"></span><button class="ib" id="bSound"></button><button class="ib" id="bPause"><svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" fill="currentColor"/><rect x="12" y="3" width="4" height="14" fill="currentColor"/></svg><span></span></button></div>
-<div id="story" hidden><div class="k" id="sK"></div><div class="l" id="sL"></div><div class="f" id="sF"></div><div id="why" hidden></div></div>
-<div id="gun" hidden>
-  <div id="screen"><span class="v" id="val">0</span><span class="c" id="cur"></span></div>
-  <div id="pad"></div>
-  <div id="receipt"></div>
-</div>
 
 <section class="screen" id="menu">
   <div class="flyer">

@@ -1,4 +1,5 @@
-// node test/gen.test.mjs — recompute each answer from the DISPLAYED formula and check the story text carries the same numbers.
+// node test/gen.test.mjs — recompute each answer from the DISPLAYED formula, check the story text carries the same numbers,
+// and check the four price tags: distinct, non-negative, exactly one right answer, answer position not predictable.
 import { makeTask, TOPIC_IDS } from '../gen.js';
 function solveText(q) {
   let m;
@@ -19,7 +20,7 @@ function solveText(q) {
   }
   return NaN;
 }
-let n = 0, fails = 0;
+let n = 0, fails = 0; const pos = [0, 0, 0, 0];
 for (const lang of ['ru', 'en']) for (const t of TOPIC_IDS) for (const d of [0, 1, 2]) {
   let ex;
   for (let i = 0; i < 600; i++) {
@@ -28,10 +29,16 @@ for (const lang of ['ru', 'en']) for (const t of TOPIC_IDS) for (const d of [0, 
     const qn = (k.q.match(/\d+/g) || []).filter(x => x !== '100');
     const story = k.lines.join(' ');
     const missing = qn.filter(x => !story.includes(x) && !(k.old != null && String(k.old) === x));
-    const bad = v !== k.ans || !Number.isInteger(k.ans) || k.ans < 0 || !k.why.includes(String(k.ans)) || missing.length;
+    const o = k.opts || [];
+    const tagsOk = o.length === 4 && new Set(o).size === 4 && o.every(x => Number.isInteger(x) && x >= 0) && o.filter(x => x === k.ans).length === 1;
+    if (tagsOk) pos[o.indexOf(k.ans)]++;
+    const bad = !tagsOk || v !== k.ans || !Number.isInteger(k.ans) || k.ans < 0 || !k.why.includes(String(k.ans)) || missing.length;
     if (bad) { fails++; if (fails < 15) console.log('FAIL', lang, t, d, JSON.stringify(k), 'recomputed', v, 'missing', missing); }
   }
   if (lang === 'ru') console.log(t.padEnd(4), d, '|', ex.lines.join(' '), '|', ex.q, '=', ex.ans, '|', ex.why);
 }
+const tot = pos.reduce((a, b) => a + b, 0), skew = Math.max(...pos) / tot;
+console.log('answer tag position share:', pos.map(x => (x / tot * 100).toFixed(1) + '%').join(' '));
+if (skew > .3) { fails++; console.log('FAIL answer position is predictable'); }
 console.log(fails ? `FAIL ${fails}/${n}` : `OK ${n} tasks`);
 process.exit(fails ? 1 : 0);

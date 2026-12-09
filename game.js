@@ -1,6 +1,7 @@
-// Скидочный рейд — a risograph supermarket flyer. You hold the price gun: punch the right price
-// and the item drops into your cart; miss and the reseller bot grabs it.
+// Скидочный рейд / Sale Raid — a risograph supermarket flyer. Work out the price and grab the right
+// price tag off the rail before Vasya the reseller rolls his trolley up to the shelf.
 import { makeTask, TOPIC_IDS, GOODS, goodName } from './gen.js';
+import { rampOrder } from './mathcore.js';
 
 const GAME = 'sale-raid';
 const $ = id => document.getElementById(id);
@@ -10,37 +11,39 @@ const store = {
 };
 const LEVELS = ['easy', 'medium', 'hard'];
 const ITEMS = 10;
-const BOT_TIME = [260, 200, 160]; // seconds for the bot to walk the whole aisle: generous, pausable, optional
-const INK = { pink: '#ff3d8b', blue: '#2c4fa3', yel: '#ffd21f', ink: '#1c1c1c', paper: '#f3efe4' };
+const BOT_T = [30, 45, 60]; // seconds Vasya needs to reach each item: about twice the time to solve it on paper; pausable and optional
+const INK = { pink: '#ff3d8b', blue: '#2c4fa3', yel: '#ffd21f', ink: '#1c1c1c', paper: '#f3efe4', red: '#b3261e' };
 
 const TXT = {
   ru: {
-    title: 'Скидочный рейд', issue: 'Листовка недели\nцены действительны, пока считаешь', lead: 'Перекупщик Вася тоже вышел за скидками. Посчитай цену, пробей её ценником-пистолетом — и товар твой. Ошибёшься — Вася заберёт.',
+    title: 'Скидочный рейд', issue: 'Листовка недели\nцены действительны, пока считаешь',
+    lead: 'Перекупщик Вася охотится за теми же скидками. Посчитай цену и хватай верный ценник, пока его тележка не доехала до товара. Ошибёшься — Вася заберёт.',
     topics: 'Акции', level: 'Скидки', go: 'В рейд!', botOn: 'Вася: идёт', botOff: 'Вася: дома', lang: 'English', soundOn: 'Звук: вкл', soundOff: 'Звук: выкл',
     names: { pct: 'Проценты', add: 'Сложение', sub: 'Вычитание', mul: 'Умножение', div: 'Деление', mix: 'Вперемешку', frac: 'Дроби', eq: 'Уравнения' },
     sub: { pct: 'скидки и наценки', add: 'итог чека', sub: 'сдача', mul: 'несколько штук', div: 'цена одной', mix: 'всё сразу', frac: 'доля цены', eq: 'найди цену x' },
     lv: [['Мелкие', 'легко'], ['Хорошие', 'средне'], ['Безумные', 'сложно']],
     coll: 'Коллекция покупок', collTxt: (n) => `Собрано ${n} из ${GOODS.length}. Новые товары попадают сюда, когда ты их выкупаешь.`,
     best: (s, p) => `Рекорд на этой акции: ${s} из 3 звёзд, ${p} баллов.`,
-    item: (i) => `Товар ${i}/${ITEMS}`, pts: 'Баллы', streak: n => n >= 3 ? `Чёрная пятница ×2` : `Серия ${n}`, fire: 'Пробить', pause: 'Пауза', paused: 'Касса на перерыве', resume: 'Дальше', menu: 'Листовка',
-    wrong: 'Вася забрал. Как надо:', aisle: ['вход', 'касса'], you: 'ты', bot: 'Вася',
+    item: (i) => `Товар ${i}/${ITEMS}`, pts: 'Баллы', streak: n => n >= 3 ? `Чёрная пятница ×2` : `Серия ${n}`, pause: 'Пауза', paused: 'Касса на перерыве', resume: 'Дальше', menu: 'Листовка',
+    grab: 'Хватай верный ценник', keys: 'Клик, касание или клавиши 1–4 · P — пауза', next: 'Нажми или Enter — дальше',
+    wrong: 'Вася забрал. Как считать:', late: 'Вася успел первым. Как считать:', right: ['В корзину!', 'Твоё!', 'Выгодно!'], vasya: 'Вася', sold: 'ТВОЁ',
     endT: s => ['Вася сегодня богаче', 'Неплохой улов', 'Отличный рейд', 'Король скидок'][s], again: 'Ещё рейд',
-    eStat: ['Верно', 'Баллы', 'Рекорд'], beat: 'Ты у кассы раньше Васи!', late: 'Вася дошёл до кассы первым — в следующий раз быстрее.', noBot: '',
-    formula: 'Пример:',
+    eStat: ['Верно', 'Баллы', 'Рекорд'], empty: 'Вася ушёл с пустой тележкой!', took: n => `Вася унёс товаров: ${n}. В следующий раз отберём!`,
   },
   en: {
-    title: 'Sale Raid', issue: "This week's flyer\nprices valid while you count", lead: 'Vasya the reseller is hunting the same deals. Work out the price, punch it with the price gun and the item is yours. Get it wrong and Vasya grabs it.',
+    title: 'Sale Raid', issue: "This week's flyer\nprices valid while you count",
+    lead: 'Vasya the reseller is after the same deals. Work out the price and grab the right price tag before his trolley reaches the shelf. Pick the wrong one and Vasya gets it.',
     topics: 'Deals', level: 'Discounts', go: 'Raid!', botOn: 'Vasya: shopping', botOff: 'Vasya: at home', lang: 'Русский', soundOn: 'Sound: on', soundOff: 'Sound: off',
     names: { pct: 'Percentages', add: 'Addition', sub: 'Subtraction', mul: 'Multiplication', div: 'Division', mix: 'Mixed', frac: 'Fractions', eq: 'Equations' },
     sub: { pct: 'sales and mark-ups', add: 'basket total', sub: 'change', mul: 'buying several', div: 'price of one', mix: 'a bit of all', frac: 'part of a price', eq: 'find price x' },
     lv: [['Small', 'easy'], ['Good', 'medium'], ['Crazy', 'hard']],
     coll: 'Shopping collection', collTxt: (n) => `${n} of ${GOODS.length} collected. New goods land here when you buy them.`,
     best: (s, p) => `Best on this deal: ${s} of 3 stars, ${p} points.`,
-    item: (i) => `Item ${i}/${ITEMS}`, pts: 'Points', streak: n => n >= 3 ? `Black Friday ×2` : `Streak ${n}`, fire: 'Punch it', pause: 'Pause', paused: 'Till on a break', resume: 'Go on', menu: 'Flyer',
-    wrong: 'Vasya grabbed it. Here is how:', aisle: ['in', 'till'], you: 'you', bot: 'Vasya',
+    item: (i) => `Item ${i}/${ITEMS}`, pts: 'Points', streak: n => n >= 3 ? `Black Friday ×2` : `Streak ${n}`, pause: 'Pause', paused: 'Till on a break', resume: 'Go on', menu: 'Flyer',
+    grab: 'Grab the right price tag', keys: 'Click, tap or keys 1–4 · P to pause', next: 'Tap or press Enter to go on',
+    wrong: "Vasya got it. Here's how:", late: "Vasya got there first. Here's how:", right: ['In the basket!', 'Yours!', 'Bargain!'], vasya: 'Vasya', sold: 'YOURS',
     endT: s => ['Vasya got richer today', 'Decent haul', 'Great raid', 'Bargain king'][s], again: 'Raid again',
-    eStat: ['Right', 'Points', 'Best'], beat: 'You beat Vasya to the till!', late: 'Vasya reached the till first — be quicker next time.', noBot: '',
-    formula: 'Sum:',
+    eStat: ['Right', 'Points', 'Best'], empty: 'Vasya went home with an empty trolley!', took: n => `Vasya grabbed ${n}. Beat him next time!`,
   },
 };
 
@@ -54,7 +57,7 @@ const autostart = TOPIC_IDS.includes(qs.get('topic')) || LEVELS.includes(qs.get(
 let soundOn = store.get('sound', false), botOn = store.get('bot', true);
 const T = () => TXT[lang];
 const key = () => topic + '-' + level;
-const CUR = () => lang === 'ru' ? '₽' : '$';
+const money = v => lang === 'ru' ? `${v} ₽` : `$${v}`;
 
 // ---------- sound ----------
 let ac = null;
@@ -76,21 +79,19 @@ const sfx = {
   win: () => [660, 880, 990, 1320].forEach((f, i) => tone(f, i * .1, .2, 'triangle', .08)),
 };
 
-// ---------- canvas: screen-space layout ----------
+
+// ---------- canvas: virtual 1280×720 scene, scaled to fit, paper fills the rest ----------
 const cv = $('cv'); let ctx = cv.getContext('2d');
-let dpr = 1, W = 0, H = 0, lowQ = false, halftone = null;
-const stage = { x: 0, y: 0, k: 1 };
+let dpr = 1, W = 0, H = 0, k = 1, ox = 0, oy = 0, lowQ = false, halftone = null;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, lowQ ? 1 : 2);
   W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  layoutStage();
+  k = Math.min(W / 1280, H / 720); ox = (W - 1280 * k) / 2; oy = (H - 720 * k) / 2;
 }
-function layoutStage() {
-  const gun = $('gun').getBoundingClientRect(), story = $('story').getBoundingClientRect();
-  const right = gun.width ? gun.left - 20 : W * .6, top = 134, bottom = story.height ? story.top - 10 : H * .65;
-  stage.k = Math.max(.35, Math.min((right - 20) / 720, (bottom - top) / 400));
-  stage.x = 20 + (right - 20 - 720 * stage.k) / 2; stage.y = top + (bottom - top - 400 * stage.k) / 2;
-}
+// layout constants (virtual px)
+const PROD = { x: 270, y: 560 }, RAIL = 300, TAG = { x: 650, y: 322, w: 132, h: 118, gap: 150 }, LANE = 668, Q = { x: 650, y: 150, w: 590 };
+const tagX = i => TAG.x + i * TAG.gap;
+
 function makeHalftone() {
   const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d');
   g.fillStyle = '#000'; g.beginPath(); g.arc(2, 2, 1.4, 0, 7); g.arc(6, 6, 1.4, 0, 7); g.fill();
@@ -134,75 +135,68 @@ function drawGood(kind, gray = false) {
   }
 }
 
+
 // ---------- state ----------
-let phase = 'menu', paused = false, round = null, task = null, entry = '';
-let clock = 0, last = 0, shake = 0, hitstop = 0, waitT = 0;
-const anim = { slide: 0, stamp: 0, fly: 0, ok: false };
-const P = []; for (let i = 0; i < 140; i++) P.push({ on: false });
+let phase = 'menu', paused = false, round = null, task = null;
+let clock = 0, last = 0, shake = 0, hitstop = 0, hover = -1;
+const anim = { slide: 0, t: 0, ok: false, pick: -1, late: false, msg: '' };
+let qLines = [], whyLines = [];
+const P = []; for (let i = 0; i < 160; i++) P.push({ on: false });
 function emit(n, x, y, cols, sp = 260, up = 120, s = 7, life = 1) {
   for (const p of P) { if (n <= 0) break; if (p.on) continue; n--; const a = Math.random() * 6.283, v = Math.random() * sp;
     Object.assign(p, { on: true, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - up, life: 0, max: life * (.5 + Math.random() * .6), c: cols[(Math.random() * cols.length) | 0], s: s * (.5 + Math.random()) }); }
 }
+// wrap text once per task (no per-frame measuring)
+function wrap(text, font, width, max) {
+  ctx.save(); ctx.font = font; const out = []; let line = '';
+  for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > width && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); ctx.restore(); return out.slice(0, max);
+}
+const QFONT = '800 30px Golos, sans-serif', WFONT = '800 22px Golos, sans-serif';
 
 function newRound() {
-  round = { d: LEVELS.indexOf(level), i: 0, correct: 0, pts: 0, streak: 0, best: 0, botT: 0, botBonus: 0, botDone: false, youDone: false, collected: [], recent: [] };
+  const d = LEVELS.indexOf(level);
+  // ten items with different goods where possible, easier numbers first
+  const pool = [];
+  for (let i = 0; i < ITEMS; i++) { let t; for (let n = 0; n < 12; n++) { t = makeTask(topic, d, lang); if (!pool.some(p => p.good === t.good)) break; } pool.push(t); }
+  round = { d, i: 0, correct: 0, pts: 0, streak: 0, best: 0, vasya: 0, collected: [], pool: rampOrder(pool, p => p.lines.join(' ') + ' ' + (p.old ?? '')) };
   ['menu', 'end', 'pause'].forEach(id => $(id).hidden = true);
-  ['top', 'story', 'gun'].forEach(id => $(id).hidden = false);
-  $('receipt').innerHTML = ''; $('receipt').dataset.h = lang === 'ru' ? 'ЧЕК' : 'RECEIPT'; paused = false;
-  drawPad(); layoutStage(); nextItem();
+  $('top').hidden = false; paused = false;
+  nextItem();
 }
 function nextItem() {
-  // avoid the same product twice in a short run (random pick from 12 repeats a lot)
-  for (let n = 0; n < 8; n++) { task = makeTask(topic, round.d, lang); if (!round.recent.includes(task.good)) break; }
-  round.recent.push(task.good); if (round.recent.length > 4) round.recent.shift();
-  entry = ''; drawEntry();
-  anim.slide = 0; anim.stamp = 0; anim.fly = 0; anim.ok = false;
-  const t = T();
-  $('sK').textContent = goodName(task.good, lang) + (task.old != null ? ` · ${task.old} ${CUR()}` : '');
-  $('sL').textContent = task.lines.join(' ');
-  $('sF').textContent = round.d === 0 && task.topic !== 'add' && task.topic !== 'sub' ? `${t.formula} ${task.q}` : '';
-  $('why').hidden = true; $('screen').classList.remove('bad');
-  phase = 'input'; hud(); layoutStage();
+  task = round.pool[round.i];
+  anim.slide = 0; anim.t = 0; anim.ok = false; anim.pick = -1; anim.late = false; hover = -1;
+  round.botT = 0;
+  qLines = wrap(task.lines.join(' '), QFONT, Q.w, 4); whyLines = [];
+  phase = 'input'; hud();
 }
 function hud() {
   const t = T();
-  $('gLogo').textContent = t.title; $('cItem').innerHTML = t.item(Math.min(ITEMS, round.i + 1));
+  $('gLogo').textContent = t.title; $('cItem').textContent = t.item(Math.min(ITEMS, round.i + 1));
   $('cSaved').innerHTML = `${t.pts}: <b>${round.pts}</b>`;
   const s = $('streak'); s.hidden = round.streak < 2; s.textContent = t.streak(round.streak);
 }
-function drawEntry() { $('val').textContent = entry || '0'; $('val').style.opacity = entry ? 1 : .35; $('cur').textContent = CUR(); }
-function drawPad() {
-  const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '⌫', '0', 'C'];
-  $('pad').innerHTML = keys.map(k => `<button class="key" data-k="${k}">${k}</button>`).join('') + `<button class="key fire" data-k="ok">${T().fire}</button>`;
-  $('pad').querySelectorAll('[data-k]').forEach(b => b.onpointerdown = e => { e.preventDefault(); press(b.dataset.k); });
-}
-function press(k) {
-  if (paused) return;
-  if (phase === 'wait') { if (k === 'ok') advance(); return; }
-  if (phase !== 'input') return;
-  if (k === 'ok') return fire();
-  if (k === '⌫') entry = entry.slice(0, -1); else if (k === 'C') entry = ''; else if (entry.length < 5) entry = (entry === '0' ? '' : entry) + k;
-  sfx.key(); drawEntry();
-}
-function fire() {
-  if (!entry) { $('screen').classList.remove('bad'); void $('screen').offsetWidth; $('screen').classList.add('bad'); return; }
-  const v = +entry, ok = v === task.ans, t = T();
-  anim.ok = ok; anim.stamp = .001; phase = 'stamp';
-  const name = goodName(task.good, lang);
-  const line = document.createElement('div');
-  line.innerHTML = `<span>${name}</span><span></span><span>${ok ? v : task.ans} ${CUR()}</span>`;
-  if (!ok) line.className = 'x';
-  $('receipt').appendChild(line); while ($('receipt').children.length > 12) $('receipt').firstChild.remove();
+function choose(i) {
+  if (paused || phase !== 'input' || i < 0 || i > 3) return;
+  const ok = task.opts[i] === task.ans, t = T();
+  anim.pick = i; anim.ok = ok; anim.t = 0; phase = 'result';
   if (ok) {
     round.correct++; round.streak++; round.best = Math.max(round.best, round.streak);
-    round.pts += 10 * (round.d + 1) * (round.streak >= 3 ? 2 : 1);
+    const speed = botOn ? Math.round(5 * Math.max(0, 1 - round.botT / BOT_T[round.d])) : 0;
+    round.pts += (10 + speed) * (round.d + 1) * (round.streak >= 3 ? 2 : 1);
     if (!store.get('coll', []).includes(task.good) && !round.collected.includes(task.good)) round.collected.push(task.good);
+    anim.msg = t.right[(Math.random() * t.right.length) | 0];
     hitstop = .08; shake = 10; sfx.stamp(); sfx.chaching();
-  } else {
-    round.streak = 0; round.botBonus += 1 / ITEMS; shake = 7; sfx.buzz();
-    $('screen').classList.remove('bad'); void $('screen').offsetWidth; $('screen').classList.add('bad');
-    $('why').hidden = false; $('why').textContent = `${t.wrong} ${task.why}`;
-  }
+    emit(40, tagX(i) + TAG.w / 2, TAG.y + 40, [INK.pink, INK.blue, INK.yel], 340, 180, 10, 1);
+  } else miss(false);
+  hud();
+}
+function miss(late) {
+  const t = T();
+  round.streak = 0; round.vasya++; anim.late = late; anim.ok = false; anim.t = 0; phase = 'result';
+  shake = 7; sfx.buzz();
+  whyLines = wrap(`${late ? t.late : t.wrong} ${task.why}`, WFONT, Q.w - 28, 4);
   hud();
 }
 function advance() {
@@ -220,113 +214,151 @@ function finish() {
   if (round.collected.length) store.set('coll', [...new Set([...store.get('coll', []), ...round.collected])]);
   $('eT').textContent = t.endT(stars);
   $('eStars').innerHTML = [0, 1, 2].map(i => starSVG(i < stars)).join('');
-  $('eS').textContent = botOn ? (round.botDone ? t.late : t.beat) : '';
+  $('eS').textContent = round.vasya ? t.took(round.vasya) : t.empty;
   $('eStat').innerHTML = `<div>${t.eStat[0]}<b>${c}/${ITEMS}</b></div><div>${t.eStat[1]}<b>${round.pts}</b></div><div>${t.eStat[2]}<b>${Math.max(prevP, round.pts)}</b></div>`;
   $('bAgain').textContent = t.again; $('bMenu2').textContent = t.menu;
   if (stars) sfx.win();
-  emit(90, W * .3, H * .4, [INK.pink, INK.blue, INK.yel], 520, 260, 12, 2);
+  emit(90, 640, 300, [INK.pink, INK.blue, INK.yel], 520, 260, 12, 2);
   setTimeout(() => { $('end').hidden = false; $('bAgain').focus(); }, 500);
   try { window.parent.postMessage({ type: 'rts-game-result', game: GAME, topic, level, correct: c, total: ITEMS, stars }, '*'); } catch (e) {}
 }
 const starSVG = on => `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.8 6.3 6.8.6-5.2 4.5 1.6 6.7L12 17.1l-6 3.5 1.6-6.7-5.2-4.5 6.8-.6z" fill="${on ? '#ffd21f' : 'none'}" stroke="#1c1c1c" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 
+// ---------- input ----------
 addEventListener('keydown', e => {
   if (phase === 'menu') return;
   if (['p', 'P', 'з', 'З', 'Escape'].includes(e.key)) { if (phase !== 'end') setPause(!paused); return; }
   if (paused || phase === 'end') return;
-  if (/^[0-9]$/.test(e.key)) press(e.key);
-  else if (e.key === 'Backspace') { e.preventDefault(); press('⌫'); }
-  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press('ok'); }
+  if (/^[1-4]$/.test(e.key)) choose(+e.key - 1);
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); }
 });
-cv.addEventListener('pointerdown', () => { if (phase === 'wait') advance(); });
+function tagAt(e) {
+  const x = (e.clientX - ox) / k, y = (e.clientY - oy) / k;
+  for (let i = 0; i < 4; i++) if (x >= tagX(i) && x <= tagX(i) + TAG.w && y >= TAG.y - 8 && y <= TAG.y + TAG.h + 8) return i;
+  return -1;
+}
+cv.addEventListener('pointerdown', e => { if (paused) return; if (phase === 'wait') return advance(); if (phase === 'input') choose(tagAt(e)); });
+cv.addEventListener('pointermove', e => { const h = phase === 'input' ? tagAt(e) : -1; if (h !== hover) { hover = h; cv.style.cursor = h >= 0 ? 'pointer' : ''; } });
 
-// ---------- update & draw ----------
+// ---------- update ----------
 const ease = t => 1 - Math.pow(1 - t, 3);
 function update(dt) {
   clock += dt;
-  if (round && phase !== 'menu' && phase !== 'end') {
-    if (botOn && !round.botDone) { round.botT += dt; if (round.botT / BOT_TIME[round.d] + round.botBonus >= 1) round.botDone = true; }
+  if (round && task && phase !== 'menu' && phase !== 'end') {
     if (anim.slide < 1) anim.slide = Math.min(1, anim.slide + dt * 2.6);
-    if (phase === 'stamp') { anim.stamp += dt * 4; if (anim.stamp >= 1) { anim.stamp = 1; phase = 'fly'; if (anim.ok) emitStamp(); } }
-    else if (phase === 'fly') { anim.fly += dt * (anim.ok ? 1.8 : 1.2); if (anim.fly >= 1) { phase = 'wait'; waitT = anim.ok ? .25 : 3.6; } }
-    else if (phase === 'wait') { waitT -= dt; if (waitT <= 0) advance(); }
+    if (phase === 'input' && botOn) { round.botT += dt; if (round.botT >= BOT_T[round.d]) miss(true); }
+    else if (phase === 'result') { anim.t += dt; if (anim.t >= (anim.ok ? 1.1 : 1.3)) { if (anim.ok) { phase = 'wait'; advance(); } else phase = 'wait'; } }
   }
   for (const p of P) { if (!p.on) continue; p.life += dt; if (p.life > p.max) { p.on = false; continue; } p.vy += 700 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
   shake = Math.max(0, shake - dt * 35);
 }
-function emitStamp() { const k = stage.k; emit(36, stage.x + 540 * k, stage.y + 160 * k, [INK.pink, INK.blue, INK.yel], 320, 160, 10, 1); }
-function aisleY() { return 92; }
-function drawAisle() {
-  const y = aisleY(), x0 = 96, x1 = W - 96, t = T();
-  ctx.save(); ctx.setLineDash([2, 9]); ctx.lineCap = 'round'; ctx.strokeStyle = INK.ink; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.restore();
-  ctx.font = '600 13px Golos, sans-serif'; ctx.fillStyle = INK.ink; ctx.textBaseline = 'middle';
-  ctx.textAlign = 'right'; ctx.fillText(t.aisle[0], x0 - 24, y); ctx.textAlign = 'left'; ctx.fillText(t.aisle[1], x1 + 24, y);
-  const you = round.i / ITEMS + (phase === 'fly' && anim.ok ? anim.fly / ITEMS : 0);
-  const bot = botOn ? Math.min(1, round.botT / BOT_TIME[round.d] + round.botBonus) : -1;
-  const cart = (p, col, label, ly) => { const x = x0 + (x1 - x0) * Math.min(1, p); riso(P2(() => { ctx.rect(x - 16, y - 12, 32, 16); ctx.moveTo(x - 12, y + 6); ctx.arc(x - 10, y + 8, 4, 0, 7); ctx.moveTo(x + 14, y + 6); ctx.arc(x + 10, y + 8, 4, 0, 7); }), col, [2, 2], col === INK.pink ? INK.blue : null);
-    ctx.fillStyle = INK.ink; ctx.textAlign = 'center'; ctx.fillText(label, x, y + ly); return x; };
-  if (bot >= 0) cart(bot, INK.blue, t.bot, 26);
-  cart(you, INK.pink, t.you, -22);
+
+// ---------- draw ----------
+function txt(s, x, y, font, col, align = 'left') { ctx.font = font; ctx.fillStyle = col; ctx.textAlign = align; ctx.fillText(s, x, y); }
+function drawShelf() {
+  riso(P2(() => ctx.rect(30, PROD.y, 560, 24)), INK.blue, [4, 4], INK.pink);
+  shade(P2(() => ctx.rect(30, PROD.y + 24, 560, 44)));
 }
-function drawStage() {
-  const k = stage.k;
-  ctx.save(); ctx.translate(stage.x, stage.y); ctx.scale(k, k);
-  // shelf
-  riso(P2(() => ctx.rect(-10, 330, 740, 22)), INK.blue, [4, 4], INK.pink);
-  shade(P2(() => ctx.rect(-10, 352, 740, 40)));
-  // product (slides in, then flies to a cart)
-  let px = 250, py = 330, sc = 1, rot = 0;
-  px += (1 - ease(anim.slide)) * 760;
-  if (phase === 'stamp' && anim.ok) { sc = 1 + Math.sin(anim.stamp * Math.PI) * .08; }
-  if (phase === 'fly' || phase === 'wait') {
-    const f = ease(Math.min(1, anim.fly));
-    if (anim.ok) { px += -200 * f; py += -420 * f; sc = 1 - .8 * f; rot = -f * 1.2; }
-    else { px += 500 * f; py += -400 * f; sc = 1 - .8 * f; rot = f * 1.5; }
+function vasyaX() {
+  const start = 1250, end = PROD.x + 130;
+  if (phase === 'input') return start - (start - end) * Math.min(1, round.botT / BOT_T[round.d]);
+  if (!anim.ok && phase !== 'input') { const f = ease(Math.min(1, anim.t / .7)); const from = start - (start - end) * Math.min(1, round.botT / BOT_T[round.d]); return from + (end - from) * f; }
+  return start - (start - end) * Math.min(1, round.botT / BOT_T[round.d]);
+}
+function drawCart(x, y, label) {
+  riso(P2(() => { ctx.moveTo(x - 46, y - 40); ctx.lineTo(x + 40, y - 40); ctx.lineTo(x + 30, y - 6); ctx.lineTo(x - 38, y - 6); ctx.closePath(); }), INK.blue, [3, 3], INK.pink);
+  riso(P2(() => { ctx.rect(x + 40, y - 56, 6, 20); ctx.moveTo(x - 24, y + 4); ctx.arc(x - 28, y + 4, 7, 0, 7); ctx.moveTo(x + 28, y + 4); ctx.arc(x + 24, y + 4, 7, 0, 7); }), INK.ink);
+  ctx.textBaseline = 'alphabetic'; txt(label, x, y - 50, '700 18px Golos, sans-serif', INK.ink, 'center');
+}
+function drawProduct() {
+  let px = PROD.x + (1 - ease(anim.slide)) * -500, py = PROD.y, sc = 1.15, rot = 0, show = true;
+  if (phase !== 'input') {
+    if (anim.ok) { const g = Math.max(0, (anim.t - .45) / .6); const e = ease(Math.min(1, g)); px += (120 - px) * e; py += (40 - py) * e; sc = 1.15 * (1 - .8 * e) + Math.sin(Math.min(1, anim.t * 4) * Math.PI) * .08; rot = -e; if (g >= 1) show = false; }
+    else if (anim.t > .7) { const g = ease(Math.min(1, (anim.t - .7) / .5)); px = PROD.x + (1400 - PROD.x) * g; py = PROD.y + (LANE - 40 - PROD.y) * g; sc = 1.15 - .6 * g; }
   }
-  if (!(phase === 'wait' && anim.fly >= 1)) {
-    ctx.save(); ctx.translate(px, py); ctx.rotate(rot); ctx.scale(sc * 1.25, sc * 1.25); drawGood(task.good); ctx.restore();
+  if (show) { ctx.save(); ctx.translate(px, py); ctx.rotate(rot); ctx.scale(sc, sc); drawGood(task.good); ctx.restore(); }
+  // the stamped "yours" label
+  if (anim.ok && phase !== 'input' && show) {
+    const s = Math.min(1, anim.t * 5), z = 1.8 - .8 * ease(s);
+    ctx.save(); ctx.translate(px + 10, py - 120); ctx.rotate(-.12); ctx.scale(z, z); ctx.globalAlpha = s;
+    riso(P2(() => ctx.rect(-80, -30, 160, 60)), INK.pink, [4, 4], INK.yel);
+    ctx.textBaseline = 'middle'; txt(T().sold, 0, 2, '400 34px Dela, sans-serif', '#fff', 'center'); ctx.restore();
   }
-  // price tag
-  ctx.save(); ctx.translate(540, 160); ctx.rotate(-.04);
+}
+function drawOldTag() {
+  ctx.save(); ctx.translate(470, 280); ctx.rotate(-.04);
   ctx.fillStyle = '#fff'; ctx.fillRect(-110, -70, 220, 140);
-  riso(P2(() => ctx.rect(-110, -70, 220, 26)), INK.blue);
-  ctx.fillStyle = INK.paper; ctx.font = '600 16px Golos, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(goodName(task.good, lang).toUpperCase(), 0, -57);
-  if (task.old != null) {
-    ctx.fillStyle = INK.ink; ctx.font = '400 54px Dela, sans-serif'; ctx.fillText(`${task.old}`, -12, 8);
-    ctx.font = '400 26px Dela, sans-serif'; ctx.fillText(CUR(), 74, 14);
-  } else { ctx.fillStyle = INK.blue; ctx.font = '400 60px Dela, sans-serif'; ctx.fillText('?', 0, 10); }
-  // the stamped new label
-  if (anim.stamp > 0) {
-    const s = anim.stamp < 1 ? 1.8 - .8 * ease(anim.stamp) : 1;
-    ctx.save(); ctx.translate(6, 20); ctx.rotate(.08); ctx.scale(s, s);
-    ctx.globalAlpha = Math.min(1, anim.stamp * 2);
-    riso(P2(() => ctx.rect(-96, -40, 192, 80)), anim.ok ? INK.pink : '#fff', [4, 4], anim.ok ? INK.yel : null);
-    ctx.fillStyle = anim.ok ? '#fff' : '#b3261e'; ctx.font = '400 46px Dela, sans-serif';
-    ctx.fillText(`${entry}`, 0, 4);
-    if (!anim.ok) { ctx.strokeStyle = '#b3261e'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-80, -26); ctx.lineTo(80, 30); ctx.stroke(); }
+  riso(P2(() => ctx.rect(-110, -70, 220, 28)), INK.blue);
+  ctx.textBaseline = 'middle'; txt(goodName(task.good, lang).toUpperCase(), 0, -56, '600 17px Golos, sans-serif', INK.paper, 'center');
+  if (task.old != null) txt(money(task.old), 0, 14, '400 50px Dela, sans-serif', INK.ink, 'center');
+  else txt('?', 0, 14, '400 60px Dela, sans-serif', INK.blue, 'center');
+  ctx.restore();
+  // sale sticker
+  ctx.save(); ctx.translate(120, 200); ctx.rotate(-.18 + Math.sin(clock * 2) * .03);
+  riso(P2(() => { for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, rr = i % 2 ? 58 : 74; i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(rr, 0); } ctx.closePath(); }), INK.yel, [4, 3], INK.pink);
+  ctx.font = '400 36px Dela, sans-serif'; ctx.fillStyle = INK.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (task.bw == null) task.bw = ctx.measureText(task.badge).width; if (task.bw > 100) ctx.scale(100 / task.bw, 100 / task.bw); ctx.fillText(task.badge, 0, 2);
+  ctx.restore();
+}
+function drawQuestion() {
+  const t = T();
+  ctx.textBaseline = 'alphabetic';
+  txt((goodName(task.good, lang) + (task.old != null ? ' · ' + money(task.old) : '')).toUpperCase(), Q.x, 118, '600 16px Golos, sans-serif', INK.blue);
+  for (let i = 0; i < qLines.length; i++) txt(qLines[i], Q.x, Q.y + i * 38, QFONT, INK.ink);
+  txt(phase === 'input' ? t.grab : '', Q.x, RAIL - 14, '600 16px Golos, sans-serif', '#56524a');
+}
+function drawTags() {
+  ctx.strokeStyle = INK.ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(630, RAIL); ctx.lineTo(1250, RAIL); ctx.stroke();
+  const done = phase !== 'input', right = task.opts.indexOf(task.ans);
+  for (let i = 0; i < 4; i++) {
+    const x = tagX(i), on = hover === i && !done;
+    let y = TAG.y + (on ? -6 : 0) + Math.sin(clock * 2 + i * 1.7) * 1.5, rot = Math.sin(clock * 1.3 + i) * .015;
+    if (done && i === anim.pick && anim.ok) { y -= 40 * Math.sin(Math.min(1, anim.t * 3) * Math.PI); }
+    if (done && i === right && !anim.ok) y -= 8 * Math.abs(Math.sin(clock * 6));
+    // string
+    ctx.strokeStyle = INK.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + TAG.w / 2, RAIL); ctx.lineTo(x + TAG.w / 2, y + 12); ctx.stroke();
+    ctx.save(); ctx.translate(x + TAG.w / 2, y); ctx.rotate(rot);
+    const fill = done && i === right ? INK.yel : '#fff';
+    riso(P2(() => { ctx.moveTo(-TAG.w / 2 + 16, 0); ctx.lineTo(TAG.w / 2 - 16, 0); ctx.lineTo(TAG.w / 2, 16); ctx.lineTo(TAG.w / 2, TAG.h); ctx.lineTo(-TAG.w / 2, TAG.h); ctx.lineTo(-TAG.w / 2, 16); ctx.closePath(); }), fill, [4, 4], on ? INK.blue : INK.pink);
+    ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.arc(0, 12, 5, 0, 7); ctx.fill();
+    ctx.textBaseline = 'middle';
+    txt(String(i + 1), -TAG.w / 2 + 14, 30, '700 15px Golos, sans-serif', '#56524a', 'center');
+    const s = money(task.opts[i]); const size = s.length > 6 ? 28 : s.length > 4 ? 34 : 40;
+    txt(s, 0, 70, `400 ${size}px Dela, sans-serif`, INK.ink, 'center');
+    if (done && i === anim.pick && !anim.ok) { ctx.strokeStyle = INK.red; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-50, 34); ctx.lineTo(50, 104); ctx.moveTo(50, 34); ctx.lineTo(-50, 104); ctx.stroke(); }
     ctx.restore();
   }
+}
+function drawWhy() {
+  if (phase === 'input' || anim.ok || !whyLines.length) return;
+  const a = Math.min(1, anim.t * 3), h = 24 + whyLines.length * 30;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = INK.yel; ctx.fillRect(Q.x - 4, 466, Q.w + 4, h);
+  ctx.strokeStyle = INK.ink; ctx.lineWidth = 2; ctx.strokeRect(Q.x - 4, 466, Q.w + 4, h);
+  ctx.textBaseline = 'alphabetic';
+  for (let i = 0; i < whyLines.length; i++) txt(whyLines[i], Q.x + 10, 494 + i * 30, WFONT, INK.ink);
+  if (phase === 'wait') txt(T().next + '  →', Q.x + Q.w, 466 + h + 30, '700 17px Golos, sans-serif', INK.blue, 'right');
   ctx.restore();
-  // sale sticker (starburst)
-  ctx.save(); ctx.translate(110, 70); ctx.rotate(-.18 + Math.sin(clock * 2) * .03);
-  riso(P2(() => { for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, rr = i % 2 ? 58 : 74; i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(rr, 0); } ctx.closePath(); }), INK.yel, [4, 3], INK.pink);
-  ctx.fillStyle = INK.ink; ctx.font = '400 36px Dela, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (task.bw == null) task.bw = ctx.measureText(task.badge).width; const bw = task.bw; if (bw > 100) ctx.scale(100 / bw, 100 / bw); ctx.fillText(task.badge, 0, 2);
-  ctx.restore();
-  ctx.restore();
+}
+function drawLane() {
+  if (!botOn) return;
+  ctx.save(); ctx.setLineDash([2, 10]); ctx.lineCap = 'round'; ctx.strokeStyle = INK.ink; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(PROD.x + 80, LANE + 12); ctx.lineTo(1250, LANE + 12); ctx.stroke(); ctx.restore();
+  drawCart(vasyaX(), LANE, T().vasya);
 }
 function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = INK.paper; ctx.fillRect(0, 0, W, H);
-  // paper tooth
   if (!lowQ) { ctx.save(); ctx.globalAlpha = .05; ctx.fillStyle = halftone; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   if (round && task && phase !== 'menu') {
     const sx = shake ? (Math.random() - .5) * shake : 0, sy = shake ? (Math.random() - .5) * shake : 0;
-    ctx.translate(sx, sy);
-    drawAisle(); drawStage();
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (ox + sx), dpr * (oy + sy));
+    drawShelf(); drawOldTag(); drawLane(); drawProduct(); drawQuestion(); drawTags(); drawWhy();
+    if (phase === 'input') { ctx.textBaseline = 'alphabetic'; txt(T().keys, Q.x, 488, '600 15px Golos, sans-serif', '#56524a'); }
+    if (anim.ok && phase !== 'input') { const a = Math.max(0, 1 - Math.abs(anim.t - .5) * 1.6); ctx.globalAlpha = a; ctx.textBaseline = 'middle'; txt(anim.msg, 940, 520, '400 44px Dela, sans-serif', INK.pink, 'center'); ctx.globalAlpha = 1; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  for (const p of P) { if (!p.on) continue; ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 7); ctx.fill(); }
+  for (const p of P) { if (!p.on) continue; ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(ox + p.x * k, oy + p.y * k, p.s * k, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
 }
 let slowT = 0;
@@ -363,7 +395,7 @@ function drawMenu() {
   $('mCollTxt').textContent = t.collTxt(drawColl());
   drawSound(); $('pT').textContent = t.paused; $('bRes').textContent = t.resume; $('bMenu').textContent = t.menu; $('bPause').querySelector('span').textContent = t.pause;
 }
-function toMenu() { phase = 'menu'; paused = false; round = null; task = null; ['top', 'story', 'gun', 'pause', 'end'].forEach(id => $(id).hidden = true); $('menu').hidden = false; drawMenu(); $('bGo').focus(); }
+function toMenu() { phase = 'menu'; paused = false; round = null; task = null; ['top', 'pause', 'end'].forEach(id => $(id).hidden = true); $('menu').hidden = false; drawMenu(); $('bGo').focus(); }
 function setPause(on) { if (phase === 'menu' || phase === 'end') return; paused = on; $('pause').hidden = !on; if (on) { $('pS').textContent = `${T().names[topic]} · ${T().lv[LEVELS.indexOf(level)][1]} · ${T().item(round.i + 1)}`; $('bRes').focus(); } }
 
 $('bGo').onclick = () => { sfx.key(); newRound(); };
@@ -379,4 +411,4 @@ makeHalftone(); resize(); drawMenu();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (phase === 'menu') drawMenu(); });
 if (autostart) newRound(); else $('bGo').focus();
 requestAnimationFrame(t => { last = t; frame(t); });
-window.__sr = { get state() { return { phase, ans: task && task.ans, i: round && round.i }; }, press };
+window.__sr = { get state() { return { phase, ans: task && task.ans, opts: task && task.opts, i: round && round.i }; }, choose, next: advance };

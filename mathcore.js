@@ -105,3 +105,10 @@ export function options(ans, n = 4, rnd = Math.random) {
   let g = 1; while (set.size < n) set.add(ans + 10 * g++);
   return shuffle([...set], rnd);
 }
+
+// Difficulty ramp inside a round: order a pool of problems from "small numbers" to "big numbers".
+// Score = sum of every number in the question text plus the answer.
+export function rampOrder(list, text = p => p.q) {
+  const score = p => (String(text(p)).match(/\d+/g) || []).reduce((s, n) => s + +n, 0) + Math.abs(p.ans);
+  return list.map(p => [score(p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
